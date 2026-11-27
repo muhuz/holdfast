@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14211b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Holdfast</title>
+<style>
+  :root { --bg:#1d2b24; --panel:#26382f; --line:#3a5246; --ink:#eef3ee; --muted:#a9bdb0; --accent:#e7b94a; --good:#58c27d; --sel:#4aa3ff; --tray-h:0px; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { touch-action:manipulation; }
+  body { margin:0; font:14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:radial-gradient(ellipse at top,#2c4337,var(--bg)) fixed; color:var(--ink); min-height:100vh; }
+  h1 { font-family:Georgia, serif; letter-spacing:.04em; margin:0 0 8px; }
+  h3 { margin:6px 0; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  button { font:inherit; background:var(--accent); color:#2a1f05; border:0; border-radius:7px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  button.alt { background:#4b6658; color:var(--ink); }
+  button:disabled { opacity:.4; cursor:default; }
+  input { font:inherit; font-size:16px; padding:9px 12px; border-radius:6px; border:1px solid var(--line); background:#13201a; color:var(--ink); }
+  .center { max-width:860px; margin:24px auto; padding:0 12px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .between { justify-content:space-between; }
+  .muted { color:var(--muted); }
+  .err { color:#ff8a80; margin-top:8px; }
+  .invite { margin:10px 0 12px; padding:10px; border:1px dashed var(--line); border-radius:8px; background:#1f2f27; }
+
+  .sticky { position:sticky; top:0; z-index:6; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 12px; padding-top:calc(9px + env(safe-area-inset-top)); background:#14211b; border-bottom:1px solid var(--line); }
+  .brand { font-family:Georgia,serif; font-size:18px; font-weight:700; margin-right:8px; }
+  .stats span { display:inline-block; background:#0e1813; border:1px solid var(--line); border-radius:999px; padding:3px 10px; margin-left:4px; }
+  .stats b { color:var(--accent); }
+  #prompt:empty { display:none; }
+  .prompt { background:#16324a; border-bottom:1px solid var(--sel); padding:10px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .prompt .msg { flex:1; min-width:180px; font-weight:600; }
+  .waiting { background:#3a3320; border-bottom:1px solid #8a7330; padding:8px 12px; }
+  .chips, #ticker { display:none; }
+
+  .layout { display:grid; grid-template-columns:1fr 280px; gap:10px; padding:10px; }
+  .cards { display:flex; flex-wrap:wrap; gap:8px; }
+  .card { width:108px; min-height:178px; border-radius:9px; padding:6px 7px 24px; border:2px solid #6b5a3a; background:linear-gradient(#f6eedb,#e3d3ae); color:#2b2414; font-size:11px; position:relative; cursor:pointer; display:flex; flex-direction:column; gap:4px; user-select:none; -webkit-user-select:none; transition:transform .1s, box-shadow .1s, opacity .1s; }
+  .card .nm { font-weight:800; font-size:12.5px; font-family:Georgia, serif; border-bottom:1px solid rgba(0,0,0,.15); padding-bottom:3px; }
+  .card .tx { flex:1; }
+  .card .art { width:48px; height:48px; image-rendering:pixelated; image-rendering:crisp-edges; align-self:center; margin:1px 0 2px; pointer-events:none; }
+  .card.small .art { width:40px; height:40px; }
+  .card.mini { flex-direction:row; align-items:center; gap:4px; }
+  .card.mini .art { width:16px; height:16px; margin:0; order:-1; }
+  .card.big .art { width:112px; height:112px; margin:6px 0; }
+  .card.ref { width:auto; min-height:0; flex-direction:row; align-items:flex-start; gap:10px; padding:8px 10px 8px 8px; cursor:default; }
+  .card.ref .art { width:40px; height:40px; margin:0; order:-1; flex:0 0 40px; }
+  .card.ref .cost { position:static; flex:0 0 21px; order:-2; }
+  .card.ref .ty { position:static; text-align:left; }
+  .ref-body { display:flex; flex-direction:column; gap:2px; flex:1; }
+  .rules h2 { font-family:Georgia,serif; margin:14px 0 6px; font-size:18px; }
+  .rules p, .rules li { color:#dfe8e1; }
+  .rules ol, .rules ul { padding-left:20px; margin:6px 0; }
+  .rules .refgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px; }
+  .toggle { display:flex; align-items:center; gap:8px; margin-top:10px; cursor:pointer; }
+  .toggle input { width:18px; height:18px; }
+  .sets { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px; margin-top:8px; }
+  .setbox { border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#1f2f27; display:flex; gap:8px; align-items:flex-start; }
+  .setbox.on { border-color:var(--accent); }
+  .setbox input { width:18px; height:18px; margin-top:2px; }
+  .setbox .muted { font-size:12px; }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; background:#0e1813; border:1px solid var(--line); margin-left:4px; }
+  .tag.debt { color:#ff9a8a; border-color:#8a3329; }
+  .extras-grid .card { width:150px; min-height:130px; }
+  .card .toks { position:absolute; top:-8px; left:-4px; display:flex; flex-direction:column; gap:1px; z-index:2; }
+  .card .tok { background:#2b5d9b; color:#fff; font-size:9px; font-weight:700; border-radius:6px; padding:0 4px; border:1px solid #173a63; white-space:nowrap; }
+  .card.traveller .ty { color:#7a3fb0; }
+  .status { font-size:12px; color:var(--muted); }
+  .status b { color:var(--ink); }
+  .lingering { margin-top:6px; padding:6px 8px; border-radius:6px; background:#3a2030; border:1px solid #7a3a5a; font-size:12px; }
+  .card .ty { position:absolute; bottom:6px; right:7px; left:30px; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:8.5px; text-transform:uppercase; letter-spacing:.05em; opacity:.7; }
+  .card .cost { position:absolute; bottom:4px; left:5px; width:21px; height:21px; border-radius:50%; background:radial-gradient(#ffe28a,#c9931a); border:1px solid #7a5a10; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:12px; }
+  .card .cnt { position:absolute; top:-7px; right:-7px; background:#111; color:#fff; border-radius:999px; padding:1px 7px; font-weight:700; font-size:11px; border:1px solid #555; }
+  .card.treasure { background:linear-gradient(#fbe9a2,#e2b54c); border-color:#8a6a1a; }
+  .card.victory { background:linear-gradient(#d8efc9,#93c77e); border-color:#3f6e31; }
+  .card.curse { background:linear-gradient(#e2cdf0,#a985c6); border-color:#5d3a7a; }
+  .card.reaction { background:linear-gradient(#d6e6f8,#93b6e0); border-color:#2f5c8f; }
+  .card.duration { background:linear-gradient(#fde0c2,#f0a868); border-color:#9a5320; }
+  .card.reserve { background:linear-gradient(#efe2c8,#c9a877); border-color:#6d4f24; }
+  .card.event { background:linear-gradient(#e8e8ee,#b9bccb); border-color:#4c5068; }
+  .card.landmark { background:linear-gradient(#d6efe6,#8ec9b2); border-color:#2d6b55; cursor:default; }
+  .card .cost.debt { background:radial-gradient(#ff9a8a,#b9352a); border-color:#6d1a12; color:#fff; border-radius:4px; clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%); }
+  .card.ref .cost.debt { position:static; }
+  .card.attack { border-color:#b23a2e; box-shadow:inset 0 0 0 1px #b23a2e; }
+  .card.small { width:84px; min-height:112px; font-size:10px; }
+  .card.small .tx { display:none; }
+  .card.dim { opacity:.4; }
+  .card.hl { box-shadow:0 0 0 3px var(--good); }
+  .card.sel { transform:translateY(-8px); box-shadow:0 0 0 3px var(--sel); }
+  .card.pending { opacity:.5; transform:scale(.96); }
+  @media (hover:hover) { .card:hover { transform:translateY(-2px); } .card.sel:hover { transform:translateY(-8px); } }
+  .card.mini { width:auto; min-height:0; padding:3px 7px; display:inline-flex; font-size:11px; cursor:default; }
+  .card.mini .tx, .card.mini .ty, .card.mini .cost { display:none; }
+  .card.mini .nm { border:0; padding:0; font-size:11px; }
+  .card.off { opacity:.35; filter:grayscale(.6); }
+  .card.big { width:220px; min-height:300px; font-size:14px; padding:12px 12px 36px; cursor:default; }
+  .card.big .nm { font-size:20px; }
+  .card.big .cost { width:30px; height:30px; font-size:16px; bottom:7px; left:9px; }
+  .card.big .ty { left:46px; bottom:12px; font-size:10px; }
+
+  .zone { margin-bottom:10px; }
+  .tray { min-height:160px; }
+  .side .player { padding:8px; border-radius:8px; border:1px solid var(--line); margin-bottom:6px; background:#1f2f27; }
+  .side .player.cur { border-color:var(--accent); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--good); margin-right:5px; }
+  .dot.off { background:#777; }
+  button.mini { padding:1px 7px; font-size:11px; margin-left:4px; }
+  a.logdl { font-size:11px; font-weight:normal; text-transform:none; letter-spacing:0; color:var(--muted, #aaa); text-decoration:none; }
+  a.logdl:hover { text-decoration:underline; }
+  .log { height:340px; overflow-y:auto; font-size:12px; background:#121d17; border-radius:8px; padding:8px; border:1px solid var(--line); }
+  .log div { padding:1px 0; }
+  .log .turn { color:var(--accent); margin-top:5px; font-weight:600; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:16px; z-index:20; }
+  .overlay .panel { max-width:640px; width:100%; max-height:90vh; overflow:auto; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:6px; border-bottom:1px solid var(--line); vertical-align:top; }
+
+  /* bottom sheet (used on phones) */
+  .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:30; display:flex; align-items:flex-end; justify-content:center; }
+  .sheet { background:var(--panel); border:1px solid var(--line); border-radius:16px 16px 0 0; width:100%; max-width:520px; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); max-height:85vh; overflow:auto; animation:up .15s ease-out; }
+  .sheet .actions { display:flex; gap:8px; margin-top:12px; }
+  .sheet .actions button { flex:1; padding:12px; font-size:16px; }
+  .sheet .log { height:auto; max-height:60vh; }
+  @media (min-width:721px) { .sheet-bg { align-items:center; } .sheet { border-radius:16px; max-width:720px; } .sheet.narrow { max-width:520px; } }
+  @keyframes up { from { transform:translateY(40px); opacity:.5; } to { transform:none; opacity:1; } }
+
+  /* ---------- Phone layout ---------- */
+  @media (max-width:720px) {
+    .layout { display:block; padding:8px 8px calc(var(--tray-h) + 12px); }
+    .side { display:none; }
+    .topbar { padding:7px 10px; padding-top:calc(7px + env(safe-area-inset-top)); gap:4px; }
+    .brand { display:none; }
+    .stats span { padding:2px 8px; margin-left:2px; font-size:13px; }
+    .stats .lbl { display:none; }
+    .prompt { padding:9px 10px; }
+    .prompt button { padding:10px 16px; font-size:15px; }
+    .chips { display:flex; gap:6px; overflow-x:auto; padding:6px 8px 0; scrollbar-width:none; }
+    .chip { flex:0 0 auto; background:#1f2f27; border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:12.5px; white-space:nowrap; }
+    .chip.cur { border-color:var(--accent); color:var(--accent); }
+    .chip.btn { cursor:pointer; background:#4b6658; }
+    #ticker { display:block; position:relative; margin:6px 8px 0; padding:6px 92px 6px 9px; font-size:13px; line-height:1.4; color:var(--ink); background:#121d17; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+    #ticker div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #ticker div:not(:last-child) { color:var(--muted); }
+    #ticker .turn { color:var(--accent); font-weight:600; }
+    #ticker .fullbtn { position:absolute; top:6px; right:6px; padding:7px 10px; font-size:13px; }
+    .sheet-bg.fullscreen { align-items:stretch; }
+    .sheet.logsheet { max-width:none; max-height:none; height:100%; height:100dvh; border-radius:0; border:0; display:flex; flex-direction:column;
+      padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); animation:none; }
+    .sheet.logsheet .log { flex:1; height:auto; max-height:none; font-size:15px; line-height:1.5; padding:10px 12px; }
+    .sheet .log div { padding:3px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+    .sheet.logsheet h3 { font-size:15px; }
+    .sheet.logsheet button { padding:10px 18px; font-size:15px; }
+    .sheet .log div { padding:3px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+    .panel { padding:9px; }
+    .supply-grid { display:grid; grid-template-columns:repeat(5, 1fr); gap:7px 6px; }
+    .base-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:7px 6px; }
+    .supply-grid .card, .base-grid .card { width:auto; min-height:76px; padding:4px 4px 20px; border-radius:7px; }
+    .supply-grid .card .art, .base-grid .card .art { width:32px; height:32px; margin:2px auto 0; }
+    .supply-grid .card .tx, .base-grid .card .tx, .supply-grid .card .ty, .base-grid .card .ty { display:none; }
+    .supply-grid .card .nm, .base-grid .card .nm { font-size:10px; letter-spacing:-.2px; border:0; padding:0; line-height:1.15; overflow-wrap:normal; word-break:normal; hyphens:auto; -webkit-hyphens:auto; }
+    .supply-grid { gap:7px 5px; }
+    .supply-grid .card, .base-grid .card { padding:4px 3px 20px; }
+    .supply-grid .card .cost, .base-grid .card .cost { width:17px; height:17px; font-size:10px; bottom:2px; left:3px; }
+    .supply-grid .card .cnt, .base-grid .card .cnt { font-size:10px; padding:0 5px; top:auto; bottom:3px; right:3px; }
+    .tray { position:fixed; left:0; right:0; bottom:0; z-index:5; min-height:0; border-radius:14px 14px 0 0; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); box-shadow:0 -6px 20px rgba(0,0,0,.4); margin:0; }
+    .tray h3 { margin:2px 0; }
+    .tray button { padding:9px 12px; }
+    .tray .long { display:none; }
+    .hand-cards { flex-wrap:nowrap; overflow-x:auto; padding:10px 2px 2px; scroll-snap-type:x proximity; }
+    .hand-cards .card { flex:0 0 96px; width:96px; min-height:126px; font-size:10px; padding:5px 6px 22px; scroll-snap-align:start; }
+    .hand-cards .card .nm { font-size:11.5px; }
+    .hand-cards .card .art { width:40px; height:40px; }
+    .lobby-grid .card .art { width:40px; height:40px; }
+    .lobby-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    .lobby-grid .card { width:auto; min-height:150px; font-size:10px; }
+    .overlay { align-items:flex-end; padding:0; }
+    .overlay .panel { border-radius:16px 16px 0 0; }
+    td, th { padding:5px 4px; font-size:13px; }
+  }
+  @media (max-width:380px) { .supply-grid { grid-template-columns:repeat(4, 1fr); } .lobby-grid { grid-template-columns:repeat(2, 1fr); } }
+  @media (max-width:720px) and (max-height:700px) {
+    .hand-cards .card { flex-basis:86px; width:86px; min-height:112px; font-size:9.5px; }
+    .hand-cards .card .art { width:32px; height:32px; }
+    .tray .row h3 { font-size:11px; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const app = document.getElementById('app');
+const phone = window.matchMedia('(max-width: 720px)');
+let STATIC = null, S = null, es = null, err = '';
+let token = localStorage.getItem('holdfast_token');
+let sel = [], selFor = null, sheet = null;
+let screen = null, cache = {};
+let logLines = [], logTotal = 0, logShown = 0;
+let wasMyTurn = false;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const info = (n) => STATIC.cards[n];
+const is = (n, t) => info(n).types.includes(t) || (n === 'Curse' && t === 'treasure' && S && S.curseTreasure);
+const costNow = (n) => (S && S.costs && n in S.costs ? S.costs[n] : info(n).cost);
+const nameOf = (id) => (S.players.find((p) => p.id === id) || {}).name;
+
+// ---------- networking ----------
+function connect() {
+  if (es) es.close();
+  es = new EventSource('/api/events?token=' + encodeURIComponent(token));
+  es.addEventListener('static', (e) => { STATIC = JSON.parse(e.data); });
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.reset) { logLines = []; logTotal = 0; logShown = 0; if (cache.logEl) cache.logEl.innerHTML = ''; }
+    if (m.log) { logLines.push(...m.log); logTotal += m.log.length; if (logLines.length > 300) logLines.splice(0, logLines.length - 300); }
+    if (m.v) S = m.v;
+    if (S) schedule();
+  };
+  es.addEventListener('invalid', () => { es.close(); es = null; token = null; localStorage.removeItem('holdfast_token'); S = null; render(); });
+}
+async function join() {
+  const name = (document.getElementById('name') || {}).value || '';
+  localStorage.setItem('holdfast_name', name);
+  const r = await fetch('/api/join', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name, token }) }).then((r) => r.json());
+  if (r.error) { err = r.error; render(); return; }
+  err = ''; token = r.token; localStorage.setItem('holdfast_token', token); connect();
+}
+function send(a) {
+  fetch('/api/action', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token, ...a }), keepalive: true });
+}
+
+// Coalesce bursts of updates into one paint.
+let raf = 0;
+function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
+
+// Only touch the DOM for regions whose HTML actually changed.
+function set(id, html) {
+  if (cache[id] === html) return;
+  cache[id] = html;
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = html;
+}
+function useScreen(name, skeleton) {
+  if (screen === name) return;
+  screen = name; cache = {}; logShown = 0;
+  app.innerHTML = skeleton;
+}
+
+function card(n, { cls = '', attrs = '', count = null, size = '', price = null, toks = null } = {}) {
+  const d = info(n);
+  const shown = price === null ? d.cost : price;
+  const ty = d.types.length > 1 ? d.types.slice(1).join(' · ') : d.types[0];
+  const art = `<img class="art" src="/art/${encodeURIComponent(n.replace(/ /g, '-'))}.png" alt="" draggable="false">`;
+  const cost = d.kind === 'landmark' ? '' : d.debt ? `<div class="cost debt" title="${d.debt} debt">${d.debt}</div>` : `<div class="cost" ${shown !== d.cost ? `style="background:radial-gradient(#b6f0b0,#3f9a3a)" title="Normally $${d.cost}"` : ''}>${shown}</div>`;
+  if (size === 'ref') return `<div class="card ${d.types.join(' ')} ref" data-card="${esc(n)}">${cost || '<div class="cost" style="visibility:hidden"></div>'}${art}<div class="ref-body"><div class="nm">${esc(n)}</div><div class="tx">${esc(d.text).replace(/\n/g, '<br>')}</div><div class="ty">${d.types.join(' · ')}${d.like ? ` · plays like ${esc(d.like)}` : ''}</div></div></div>`;
+  return `<div class="card ${d.types.join(' ')} ${size} ${cls}" data-card="${esc(n)}" ${attrs}><div class="nm">${esc(n)}</div>${art}<div class="tx">${esc(d.text).replace(/\n/g, '<br>')}</div><div class="ty">${ty}</div>${cost}${count !== null ? `<div class="cnt">${count}</div>` : ''}${toks && toks.length ? `<div class="toks">${toks.map((t) => `<span class="tok" title="${esc(t.player)}'s ${esc(t.label)} token">${esc(t.player.slice(0, 6))} ${esc(t.label)}</span>`).join('')}</div>` : ''}</div>`;
+}
+
+function render() {
+  if (!S || !STATIC) return renderJoin();
+  if (S.state === 'lobby') return renderLobby();
+  renderGame();
+}
+
+// ---------- join ----------
+function renderJoin() {
+  document.title = 'Holdfast';
+  screen = 'join'; cache = {};
+  app.innerHTML = `<div class="center"><div class="panel">
+    <h1>Holdfast</h1><p class="muted">A deck-building card game for 2–6 players on your local network.</p>
+    <div class="row"><input id="name" placeholder="Your name" maxlength="20" autocomplete="nickname" value="${esc(localStorage.getItem('holdfast_name') || '')}">
+    <button data-act="join">Join table</button></div>${err ? `<div class="err">${esc(err)}</div>` : ''}</div></div>`;
+  const i = document.getElementById('name');
+  if (!phone.matches) i.focus();
+  i.onkeydown = (e) => { if (e.key === 'Enter') join(); };
+}
+
+// ---------- invite link ----------
+function inviteUrl() {
+  const here = location.origin;
+  const isLocal = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  // On the host's own computer, show the network address friends need; otherwise this page's address already works.
+  return isLocal && STATIC.lanUrls && STATIC.lanUrls.length ? STATIC.lanUrls[0] : here;
+}
+function inviteHTML() {
+  const url = inviteUrl();
+  const others = (STATIC.lanUrls || []).filter((u) => u !== url);
+  return `<div class="invite"><div class="muted" style="margin-bottom:4px">Invite friends on your Wi-Fi: send them this link</div>
+    <div class="row"><input id="inviteUrl" readonly value="${esc(url)}" style="flex:1;min-width:220px;font-size:16px" data-act="selectInvite">
+    <button data-act="copyInvite">Copy link</button><span id="copied" class="muted"></span></div>
+    ${others.length ? `<div class="muted" style="font-size:12px;margin-top:4px">If that doesn't work (some Android phones can't open .local links), use: ${others.map(esc).join(' · ')}</div>` : ''}
+    ${/trycloudflare\.com/.test(location.hostname) ? '' : '<div class="muted" style="font-size:12px;margin-top:4px">Only works for people on the same network as the host. For friends elsewhere, start the game with share.command instead.</div>'}</div>`;
+}
+async function copyInvite() {
+  const input = document.getElementById('inviteUrl');
+  let ok = false;
+  try { await navigator.clipboard.writeText(input.value); ok = true; } catch (e) {
+    input.select(); input.setSelectionRange(0, 999);
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+  }
+  const c = document.getElementById('copied');
+  if (c) c.textContent = ok ? 'Copied!' : 'Select the link and copy it';
+  if (navigator.share && phone.matches && !ok) navigator.share({ title: 'Join my Holdfast game', url: input.value }).catch(() => {});
+}
+
+// During a game every bot just shows 🤖 (the server doesn't say which one plays the best strategy); the results reveal it.
+const botTag = (p) => (p.bot ? `<span title="${p.bot === 'best' ? 'Bot: played the best strategy' : p.bot === 'explore' ? 'Bot: explored a variation' : 'Bot'}">${p.bot === 'best' ? '🤖⭐ ' : '🤖 '}</span>` : '');
+// ---------- lobby ----------
+function renderLobby() {
+  document.title = 'Holdfast — Lobby';
+  useScreen('lobby', '<div class="center"><div id="lobbyTop" class="panel zone"></div><div id="lobbyK" class="panel"></div></div><div id="sheet"></div>');
+  const host = S.hostId === S.you;
+  const ks = new Set(S.kingdom);
+  set('lobbyTop', `<h1>Holdfast</h1><h3>Players (${S.players.length}/6)</h3>
+    ${S.players.map((p) => `<div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}${esc(p.name)}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ''}${p.id === S.you ? ' <span class="muted">(you)</span>' : ''}${p.bot ? ` <span class="muted">— bot</span>` : ''}${host && p.id !== S.you ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" data-name="${esc(p.name)}" title="Remove ${esc(p.name)}">✕</button>` : ''}</div>`).join('')}
+    ${host && S.players.length < 6 ? `<div class="row" style="margin-top:6px"><button class="alt" data-act="addBot">🤖 Add bot</button><span class="muted" style="font-size:12px">One bot, picked secretly at random, plays the best strategy the library knows for this kingdom; the others explore. Revealed when the game ends.</span></div>` : ''}
+    ${inviteHTML()}
+    <div class="row">${host ? `<button data-act="start" ${S.kingdom.length ? '' : 'disabled'}>Start game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
+    <button class="alt" data-act="rules">📖 Rules</button><button class="alt" data-act="leave">Leave</button></div>
+    ${host ? `<label class="toggle"><input type="checkbox" data-act="toggleUndo" ${S.options.undo ? 'checked' : ''}> Allow undo <span class="muted">(take back finished plays and buys this turn, if they didn't reveal cards or affect others)</span></label>`
+           : `<div class="muted" style="margin-top:10px">Undo: ${S.options.undo ? 'on' : 'off'}</div>`}`);
+  renderSheet(null, false);
+  const on = new Set(S.options.sets), xs = new Set(S.extras);
+  const setsHTML = STATIC.sets.map((st) => `<label class="setbox ${on.has(st.id) ? 'on' : ''}">
+      ${host ? `<input type="checkbox" data-act="toggleSet" data-set="${st.id}" ${on.has(st.id) ? 'checked' : ''}>` : `<span>${on.has(st.id) ? '✅' : '⬜️'}</span>`}
+      <span><b>${esc(st.name)}</b><br><span class="muted">${esc(st.desc)}</span></span></label>`).join('');
+  const groups = STATIC.sets.filter((st) => on.has(st.id)).map((st) => `<h3 style="margin-top:12px">${esc(st.name)}</h3>
+      <div class="cards lobby-grid">${st.kingdom.map((k) => card(k, { cls: ks.has(k) ? '' : 'off', attrs: host ? `data-act="toggleK" data-n="${esc(k)}"` : '' })).join('')}</div>
+      ${st.extras.length ? `<h3 style="margin-top:10px">${esc(st.name)} Events &amp; Landmarks</h3><div class="cards lobby-grid extras-grid">${st.extras.map((k) => card(k, { cls: xs.has(k) ? '' : 'off', attrs: host ? `data-act="toggleX" data-n="${esc(k)}"` : '' })).join('')}</div>` : ''}`).join('');
+  const pcLabels = { auto: 'Auto (official rule: if a random kingdom card is from Prosperity)', always: 'Always', never: 'Never' };
+  const pcHTML = on.has('prosperity') ? `<div style="margin-top:10px"><b>Platinum &amp; Colony:</b> ${host
+      ? `<select data-act="noop" id="pcSel">${Object.entries(pcLabels).map(([k, v]) => `<option value="${k}" ${S.options.platColony === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`
+      : esc(pcLabels[S.options.platColony])}</div>` : '';
+  set('lobbyK', `<h3>Card sets</h3><p class="muted" style="margin:2px 0">${host ? 'Choose which sets to draw kingdom cards from.' : 'The host picks the sets.'}</p><div class="sets">${setsHTML}</div>${pcHTML}
+    <div class="row between" style="margin-top:14px"><h3>Kingdom: ${S.kingdom.length} cards${S.kingdom.length !== 10 ? ' (10 is standard)' : ''} · ${S.extras.length} Events/Landmarks</h3>
+    ${host ? '<button class="alt" data-act="randomKingdom">Randomize</button>' : ''}</div>
+    <p class="muted">${host ? `Tap cards to add or remove them${phone.matches ? '' : ' (right-click a card to see it up close)'}. Randomize picks 10 kingdom cards and up to 2 Events or Landmarks from the checked sets.` : `The host picks the cards. ${phone.matches ? 'Tap' : 'Click'} a card to see it up close.`}</p>
+    ${groups}`);
+}
+
+// ---------- game ----------
+const GAME_SKELETON = `
+  <div class="sticky"><header id="top" class="topbar"></header><div id="prompt"></div></div>
+  <div id="chips" class="chips"></div><div id="ticker" data-act="sheetLog" title="Tap to see the full log"></div>
+  <div class="layout">
+    <main>
+      <section class="panel zone"><h3>Kingdom</h3><div id="kingdom" class="cards supply-grid"></div>
+        <h3 style="margin-top:12px">Base</h3><div id="base" class="cards base-grid"></div><div id="extrasWrap"></div><div id="travWrap"></div><div id="lingerWrap"></div><div id="trash" class="muted" style="margin-top:6px"></div></section>
+      <section class="panel zone"><h3 id="playTitle"></h3><div id="inplay" class="cards" style="min-height:26px;gap:5px"></div></section>
+      <section id="tray" class="panel zone tray"><div class="row between"><h3 id="handTitle"></h3><div id="buttons" class="row"></div></div><div id="hand" class="cards hand-cards"></div></section>
+    </main>
+    <aside class="side"><div class="panel zone"><h3>Players</h3><div id="players"></div></div><div class="panel"><h3 class="row between" style="display:flex">Log <a class="logdl" href="#" data-act="saveLog" title="Save the whole game log as a text file">⬇ Save</a></h3><div id="log" class="log"></div></div></aside>
+  </div>
+  <div id="sheet"></div><div id="over"></div>`;
+
+const BASE = ['Copper', 'Silver', 'Gold', 'Platinum', 'Estate', 'Duchy', 'Province', 'Colony', 'Curse'];
+
+function renderGame() {
+  if (screen !== 'game') {
+    useScreen('game', GAME_SKELETON);
+    cache.logEl = document.getElementById('log');
+    new ResizeObserver(([e]) => document.documentElement.style.setProperty('--tray-h', e.target.offsetHeight + 'px')).observe(document.getElementById('tray'));
+  }
+  const pr = S.prompt;
+  if (!pr || pr.id !== selFor) { sel = []; selFor = pr ? pr.id : null; }
+  const myTurn = S.currentId === S.you && S.state === 'playing';
+  const free = myTurn && !pr && !S.players.some((p) => p.waiting);
+  const cur = nameOf(S.currentId);
+  document.title = myTurn ? '▶ Your turn — Holdfast' : 'Holdfast';
+  if (myTurn && !wasMyTurn && navigator.vibrate) navigator.vibrate(60);
+  wasMyTurn = myTurn;
+
+  set('top', `<div><span class="brand">Holdfast</span>${myTurn ? '<b style="color:var(--accent)">Your turn</b>' : `${esc(cur)}'s turn`} <span class="muted">· ${S.phase}${S.noBuy ? ' · extra turn: no buying cards' : ''}</span></div>
+    <div class="stats"><span><span class="lbl">Actions </span><b>${S.actions}</b>${phone.matches ? ' act' : ''}</span><span><span class="lbl">Buys </span><b>${S.buys}</b>${phone.matches ? ' buy' : ''}</span><span><span class="lbl">Coins </span><b>$${S.coins}</b></span>${S.debt ? `<span style="border-color:#8a3329"><span class="lbl">Debt </span><b style="color:#ff9a8a">${S.debt}</b>${phone.matches ? ' debt' : ''}</span>` : ''}
+    ${!phone.matches ? '<button class="alt" data-act="rules" style="margin-left:8px;padding:4px 10px">Rules</button>' : ''}
+    ${S.hostId === S.you && S.state === 'playing' && !phone.matches ? '<button class="alt" data-act="abort" style="margin-left:4px;padding:4px 10px">Abort</button>' : ''}</div>`);
+
+  // prompt / waiting bar
+  let promptHTML = '';
+  if (pr) {
+    let ctl = '';
+    if (pr.type === 'hand') ctl = `<span class="muted">${sel.length} selected${pr.min === pr.max ? ` (need ${pr.min})` : ` (${pr.min}–${pr.max})`}</span>
+      <button data-act="confirm" ${sel.length >= pr.min && sel.length <= pr.max ? '' : 'disabled'}>${sel.length === 0 && pr.min === 0 ? 'Skip' : esc(pr.label || 'Confirm')}</button>`;
+    else if (pr.type === 'supply') ctl = `<span class="muted">Pick a highlighted supply card.</span>${pr.optional ? '<button class="alt" data-act="skip">Skip</button>' : ''}`;
+    else if (pr.type === 'choice') ctl = pr.options.map((o, i) => `<button data-act="choice" data-i="${i}">${esc(o)}</button>`).join('');
+    else ctl = '<button data-act="yes">Yes</button><button class="alt" data-act="no">No</button>';
+    if (S.canCancel) ctl += '<button class="alt" data-act="cancelPlay" title="Take back this card (U)">↶ Take back</button>';
+    promptHTML = `<div class="prompt"><div class="msg">${esc(pr.msg)}</div>${ctl}</div>`;
+  } else {
+    const w = S.players.filter((p) => p.waiting).map((p) => p.name);
+    if (w.length) promptHTML = `<div class="waiting">Waiting for ${esc(w.join(', '))}…</div>`;
+  }
+  set('prompt', promptHTML);
+
+  // phone-only: player chips + last log line
+  set('chips', S.players.map((p) => `<span class="chip ${p.id === S.currentId ? 'cur' : ''}">${p.connected ? '' : '⚠️ '}${botTag(p)}${esc(p.name)} · ${p.vp} VP${p.debt ? ` · ${p.debt} debt` : ''}${p.waiting ? ' · …' : ''}</span>`).join('') +
+    `<span class="chip btn" data-act="sheetLog">📜 Log</span><span class="chip btn" data-act="sheetDeck">My deck</span><span class="chip btn" data-act="rules">Rules</span><span class="chip btn" data-act="sheetPlayers">Details</span>${S.hostId === S.you ? '<span class="chip btn" data-act="abort">Abort</span>' : ''}`);
+  set('ticker', (logLines.slice(-3).map(logRow).join('') || '<div class="muted">Game log</div>') + '<button class="alt fullbtn" data-act="sheetLog">⤢ Full log</button>');
+
+  // supply
+  const pileCls = (n) => {
+    const cnt = S.supply[n], d = info(n);
+    if (pr && pr.type === 'supply') return pr.allowed.includes(n) ? 'hl' : 'dim';
+    if (cnt === 0) return 'dim';
+    if (free && (S.buyable || []).includes(n)) return 'hl';
+    return '';
+  };
+  const pile = (n, size = '') => card(n, { cls: pileCls(n), size, price: costNow(n), count: n in S.supply ? S.supply[n] : null, toks: (S.pileTokens || {})[n], attrs: `data-act="pile" data-n="${esc(n)}"` });
+  set('kingdom', S.kingdom.map((n) => pile(n)).join(''));
+  set('base', BASE.filter((n) => n in S.supply).map((n) => pile(n, 'small')).join(''));
+  const ns = S.nonSupply || [];
+  set('travWrap', ns.length ? `<h3 style="margin-top:12px">Traveller upgrades <span class="muted" style="text-transform:none;letter-spacing:0">(not in the Supply: get them by exchanging)</span></h3><div class="cards supply-grid">${ns.map((n) => card(n, { size: 'small', count: S.supply[n], cls: 'dim', attrs: `data-act="pile" data-n="${esc(n)}"` })).join('')}</div>` : '');
+  set('extrasWrap', S.extras.length ? `<h3 style="margin-top:12px">Events &amp; Landmarks</h3><div class="cards supply-grid extras-grid">${S.extras.map((n) => pile(n)).join('')}</div>` : '');
+  set('trash', `Trash: ${S.trashCount}${S.trashTop ? ` (top: ${esc(S.trashTop)})` : ''}`);
+  const LINGER = {
+    hag: (l) => `<b>${esc(l.owner)}'s Bog Witch:</b> until their next turn, other players gain a Curse whenever they buy a card.`,
+    woods: (l) => `<b>${esc(l.owner)}'s Eerie Forest:</b> until their next turn, other players who buy a card put their hand onto their deck.`,
+    corsair: (l) => `<b>${esc(l.owner)}'s Privateer:</b> until their next turn, other players trash the first Silver or Gold they play each turn.`,
+    blockade: (l) => `<b>${esc(l.owner)}'s Harbor Chain (${esc(l.card)}):</b> until their next turn, other players who gain a ${esc(l.card)} on their turn also gain a Curse.`,
+  };
+  set('lingerWrap', (S.lingering || []).map((l) => `<div class="lingering">${(LINGER[l.kind] || (() => ''))(l)}</div>`).join(''));
+
+  set('playTitle', `${myTurn ? 'Your' : esc(cur) + "'s"} play area`);
+  const pickPlay = pr && pr.type === 'hand' && pr.from === 'inPlay';
+  set('inplay', S.inPlay.map((n, i) => card(n, { size: 'mini', cls: pickPlay ? (sel.includes(i) ? 'sel' : pr.allowed.includes(i) ? 'hl' : 'dim') : '', attrs: pickPlay ? `data-act="inplay" data-i="${i}" style="cursor:pointer"` : '' })).join('') || '<span class="muted">Nothing played yet.</span>');
+
+  // hand
+  const mine = S.players.find((p) => p.id === S.you) || {};
+  set('handTitle', `<span class="row" style="display:inline-flex;gap:6px"><button class="alt" data-act="sheetDeck" style="padding:3px 9px;font-size:12px;text-transform:none;letter-spacing:0">📚 My deck</button></span> Hand <span class="muted" style="text-transform:none;letter-spacing:0">· deck ${S.deckCount} · discard ${S.discardCount}${mine.vpTokens ? ` · ${mine.vpTokens} VP tokens` : ''}${mine.tavern && mine.tavern.length ? ` · Tavern: ${esc(mine.tavern.join(', '))}` : ''}${S.stash.length ? ` · set aside: ${esc(S.stash.join(', '))}` : ''}${S.nativeMat && S.nativeMat.length ? ` · Reef Hamlet mat: ${esc(S.nativeMat.join(', '))}` : ''}${mine.islandMat && mine.islandMat.length ? ` · Atoll mat: ${esc(mine.islandMat.join(', '))}` : ''}${S.extraDraw ? ` · next hand +${S.extraDraw}` : ''}${statusBits(mine)}</span>`);
+  set('buttons', free ? `${S.canUndo ? '<button class="alt" data-act="undo" title="Undo (U)">↶ Undo</button>' : ''}${S.debt && S.coins ? `<button class="alt" data-act="payDebt">Pay ${Math.min(S.debt, S.coins)} debt</button>` : ''}${S.phase === 'action' ? '<button class="alt" data-act="endActions">End actions</button>' : ''}
+      ${!S.bought && S.hand.some((n) => is(n, 'treasure')) ? '<button data-act="playAll">Play<span class="long"> all</span> treasures</button>' : ''}
+      <button data-act="endTurn">End turn</button>` : '');
+  set('hand', S.hand.map((n, i) => {
+    let cls = '';
+    const actionish = is(n, 'action') || (n === 'Estate' && S.inherited && myTurn);
+    if (pr && pr.type === 'hand' && pr.from !== 'inPlay') cls = sel.includes(i) ? 'sel' : pr.allowed.includes(i) ? 'hl' : 'dim';
+    else if (free && ((actionish && S.phase === 'action' && S.actions > 0) || (is(n, 'treasure') && !S.bought && S.phase === 'buy'))) cls = 'hl';
+    return card(n, { cls, attrs: `data-act="hand" data-i="${i}"` });
+  }).join('') || '<span class="muted">Empty hand.</span>');
+
+  // desktop sidebar
+  set('players', S.players.map((p) => `<div class="player ${p.id === S.currentId ? 'cur' : ''}">
+      <div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}<b>${esc(p.name)}</b>${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}</div>
+      <div class="muted">Hand ${p.handCount} · Deck ${p.deckCount} · Discard ${p.discardCount}${p.vpTokens ? ` · ${p.vpTokens} VP tokens` : ''}${p.debt ? ` · <span style="color:#ff9a8a">${p.debt} debt</span>` : ''}${p.tavern.length ? `<br>Tavern: ${esc(p.tavern.join(', '))}` : ''}${p.islandMat && p.islandMat.length ? `<br>Atoll mat: ${esc(p.islandMat.join(', '))}` : ''}${p.nativeCount ? `<br>Reef Hamlet mat: ${p.nativeCount} card(s)` : ''}${p.waitingInPlay.length ? `<br>In play: ${esc(p.waitingInPlay.join(', '))}` : ''}${statusBits(p) ? `<br>${statusBits(p).slice(3)}` : ''}${p.waiting ? ' · <i>deciding…</i>' : ''}</div></div>`).join(''));
+  appendLog();
+
+  renderSheet(pr, free);
+  renderOver();
+}
+
+function statusBits(p) {
+  if (!p || !p.tokens) return '';
+  const out = [];
+  if (S.options.sets.includes('adventures')) out.push(`Journey ${p.journeyUp ? 'up' : 'down'}`);
+  if (p.minusCard) out.push('−1 Card token on deck');
+  if (p.minusCoin) out.push('has −$1 token');
+  if (p.inherited) out.push(`Estates play ${esc(p.inherited)}`);
+  if (p.setAsideCount) out.push(`${p.setAsideCount} set aside`);
+  const toks = Object.entries(p.tokens).filter(([, v]) => v).map(([k, v]) => `${{ card: '+Card', action: '+Action', buy: '+Buy', coin: '+$', cost: '−$2', trash: 'Trash' }[k]} on ${esc(v)}`);
+  if (toks.length) out.push('tokens: ' + toks.join(', '));
+  return out.length ? ' · ' + out.join(' · ') : '';
+}
+const logRow = (l) => `<div class="${l.startsWith('—') ? 'turn' : ''}">${esc(l)}</div>`;
+function appendLog() {
+  const el = cache.logEl;
+  if (!el || logShown === logTotal) return;
+  const fresh = logLines.slice(-Math.min(logTotal - logShown, logLines.length));
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.insertAdjacentHTML('beforeend', fresh.map(logRow).join(''));
+  while (el.childElementCount > 300) el.firstElementChild.remove();
+  logShown = logTotal;
+  if (atBottom || fresh.length > 20) el.scrollTop = el.scrollHeight;
+}
+
+function renderSheet(pr, free) {
+  if (!sheet) return set('sheet', '');
+  let body = '', narrow = true;
+  if (sheet.kind === 'rules') { narrow = false; body = rulesHTML(); }
+  else if (sheet.kind === 'pile') {
+    const n = sheet.n, d = info(n), cnt = S.supply && n in S.supply ? S.supply[n] : null;
+    const playing = S.state === 'playing';
+    const now = costNow(n), price = d.debt ? `${d.debt} debt` : `$${now}`;
+    let btn;
+    if (!playing) btn = '';
+    else if (d.kind === 'landmark') btn = '<button disabled>Landmark: affects scoring</button>';
+    else if (cnt === null && d.kind !== 'event') btn = '';
+    else if (pr && pr.type === 'supply') btn = pr.allowed.includes(n) ? `<button data-act="choosePile" data-n="${esc(n)}">Choose ${esc(n)}</button>` : '<button disabled>Not allowed</button>';
+    else if (!free) btn = '<button disabled>Not your turn</button>';
+    else if (cnt === 0) btn = '<button disabled>Pile is empty</button>';
+    else if (S.buys < 1) btn = '<button disabled>No buys left</button>';
+    else if ((S.nonSupply || []).includes(n)) btn = '<button disabled>Not in the Supply</button>';
+    else if (S.noBuy && d.kind !== 'event') btn = "<button disabled>Can't buy cards this turn</button>";
+    else if (S.coins >= S.debt + now && S.buys >= 1 && !(S.buyable || []).includes(n)) btn = "<button disabled>Can't buy this right now</button>";
+    else if (S.coins < S.debt + now) btn = `<button disabled>${S.debt ? `Pay off ${S.debt} debt first` : `Need $${now} (you have $${S.coins})`}</button>`;
+    else btn = `<button data-act="buyPile" data-n="${esc(n)}">Buy for ${price}</button>`;
+    body = `<div class="row" style="justify-content:center">${card(n, { size: 'big', count: cnt, price: now })}</div>${d.like ? `<p class="muted" style="text-align:center;margin:6px 0 0">Plays like ${esc(d.like)}</p>` : ''}${d.upgrade ? `<p class="muted" style="text-align:center;margin:4px 0 0">Upgrades to ${esc(d.upgrade)}</p>` : ''}
+      <div class="actions">${btn}<button class="alt" data-act="closeSheet">${sheet.back ? 'Back' : 'Close'}</button></div>`;
+  } else if (sheet.kind === 'deck') {
+    narrow = false;
+    const m = S.myCards || {};
+    const order = (obj) => Object.entries(obj || {}).sort((a, b) => info(b[0]).cost - info(a[0]).cost || a[0].localeCompare(b[0]));
+    const total = (obj) => Object.values(obj || {}).reduce((a, b) => a + b, 0);
+    const list = (obj) => order(obj).map(([n, c]) => `${c}× ${esc(n)}`).join(', ') || '<span class="muted">none</span>';
+    const me = S.players.find((p) => p.id === S.you) || {};
+    const section = (label, obj, note = '') => total(obj) ? `<div style="margin:6px 0"><b>${label}</b> <span class="muted">(${total(obj)})${note}</span><br>${list(obj)}</div>` : '';
+    body = `<div class="row between"><h1 style="margin:0">My deck</h1><button class="alt" data-act="closeSheet">Close</button></div>
+      <p class="muted" style="margin:4px 0 10px">${total(m.all)} cards in total · ${me.vp} VP${me.vpTokens ? ` (incl. ${me.vpTokens} from tokens)` : ''}</p>
+      <div class="cards lobby-grid">${order(m.all).map(([n, c]) => card(n, { size: 'small', count: c })).join('')}</div>
+      <h3 style="margin-top:14px">Where they are</h3>
+      ${section('Draw pile', m.drawPile, ' · order hidden')}${section('Hand', m.hand)}${section('In play', m.inPlay)}
+      ${section('Discard pile', m.discard)}${section('Tavern mat', m.tavern)}${m.nativeMat ? section('Reef Hamlet mat', m.nativeMat) : ''}${m.islandMat ? section('Atoll mat', m.islandMat) : ''}${section('Set aside', m.setAside)}
+      <div class="actions"><button class="alt" data-act="closeSheet">Close</button></div>`;
+  } else if (sheet.kind === 'log') {
+    narrow = false;
+    body = `<div class="row between"><h3 style="margin:0">Game log</h3><span><button class="alt" data-act="saveLog">⬇ Save</button> <button class="alt" data-act="closeSheet">✕ Close</button></span></div><div class="log" id="sheetLog" style="margin-top:8px">${logLines.slice(-300).map(logRow).join('')}</div>`;
+  } else if (sheet.kind === 'players') {
+    body = `<h3>Players</h3>${S.players.map((p) => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="dot ${p.connected ? '' : 'off'}"></span><b>${esc(p.name)}</b>${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP
+      <div class="muted">Hand ${p.handCount} · Deck ${p.deckCount} · Discard ${p.discardCount}${p.vpTokens ? ` · ${p.vpTokens} VP tokens` : ''}${p.debt ? ` · <span style="color:#ff9a8a">${p.debt} debt</span>` : ''}${p.tavern.length ? `<br>Tavern: ${esc(p.tavern.join(', '))}` : ''}${p.islandMat && p.islandMat.length ? `<br>Atoll mat: ${esc(p.islandMat.join(', '))}` : ''}${p.nativeCount ? `<br>Reef Hamlet mat: ${p.nativeCount} card(s)` : ''}${p.waitingInPlay.length ? `<br>In play: ${esc(p.waitingInPlay.join(', '))}` : ''}${statusBits(p) ? `<br>${statusBits(p).slice(3)}` : ''}</div></div>`).join('')}
+      <div class="actions"><button class="alt" data-act="closeSheet">Close</button></div>`;
+  }
+  const full = sheet.kind === 'log' && phone.matches;
+  const old = document.getElementById('sheetLog');
+  const wasBottom = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 40, prevTop = old ? old.scrollTop : 0;
+  set('sheet', `<div class="sheet-bg ${full ? 'fullscreen' : ''}" data-act="closeSheet"><div class="sheet ${narrow ? 'narrow' : ''} ${full ? 'logsheet' : ''}" data-act="noop">${body}</div></div>`);
+  const sl = document.getElementById('sheetLog');
+  if (sl) sl.scrollTop = wasBottom ? sl.scrollHeight : prevTop; // stay put if you've scrolled up to read
+}
+
+function rulesHTML() {
+  const byCost = (a, b) => info(a).cost - info(b).cost || a.localeCompare(b);
+  const inGame = S && S.state !== 'lobby' ? S.kingdom : null;
+  const kingdom = (inGame || STATIC.allKingdom).slice().sort(byCost);
+  return `<div class="rules">
+  <div class="row between"><h1 style="margin:0">How to play</h1><button class="alt" data-act="closeSheet">Close</button></div>
+  <p><b>Goal:</b> have the most victory points (VP) when the game ends. You build your deck as you play: every card you buy goes into your deck and comes back around in later hands.</p>
+  <h2>Setup</h2>
+  <ul><li>Everyone starts with <b>7 Copper and 3 Estates</b>, shuffled. Draw 5 cards.</li>
+  <li>The supply has the base cards (treasures, victory cards and Curses) plus 10 <b>kingdom</b> cards the host picked.</li></ul>
+  <h2>Your turn: Action, Buy, Clean up</h2>
+  <ol><li><b>Action phase.</b> You have 1 Action. Play an Action card from your hand to use its effect. Cards that give <b>+Actions</b> let you keep playing more.</li>
+  <li><b>Buy phase.</b> Play treasures for coins. You have 1 Buy: spend your coins on one card from the supply (more if a card gave <b>+Buy</b>). Bought cards go to your discard pile. Coins you don't spend are lost.</li>
+  <li><b>Clean up.</b> Discard your hand and everything you played, then draw 5 new cards. When your deck runs out, shuffle your discard pile into a new deck.</li></ol>
+  <h2>Card types</h2>
+  <ul><li><b>Treasure</b> (gold): money for buying. Copper $1, Silver $2, Gold $3.</li>
+  <li><b>Victory</b> (green): worth VP at the end, but useless in your hand. Estate 1, Duchy 3, Province 6.</li>
+  <li><b>Curse</b> (purple): −1 VP. Attacks give these to your opponents.</li>
+  <li><b>Action</b>: effects you play on your turn. <b>Attacks</b> (red border) hurt other players. <b>Reactions</b> (blue) like Palisade can block an attack if you reveal them from your hand.</li></ul>
+  <h2>Prosperity rules</h2>
+  <ul><li><b>Platinum</b> ($9, worth $5) and <b>Colony</b> ($11, 10 VP) join the supply when Prosperity is used (see the lobby setting). The game also ends when the Colony pile runs out.</li>
+  <li><b>VP tokens</b> are victory points you collect during the game; they're added to your score.</li>
+  <li>Once you buy something, you can't play more Treasures that turn.</li>
+  <li>Some cards change costs during your turn (Stone Pit, Hawker). The supply shows the current price in green.</li>
+  <li>With Quack in the game, Curses are also Treasures worth $1.</li></ul>
+  <h2>Seaside rules</h2>
+  <ul><li>Most Seaside cards are <b>Durations</b> (orange): they do something now and again at the start of your next turn, and stay in play until then.</li>
+  <li><b>Reef Hamlet mat:</b> cards you put there are face down; only you can see them. They count toward your score at the end.</li>
+  <li><b>Atoll mat:</b> Atoll and the card set aside with it stay there, face up, until the end of the game, where they count for scoring.</li>
+  <li><b>Far Station</b> gives you an extra turn (with only a 3-card hand), but not from an extra turn, and extra turns don't count for the tiebreak.</li>
+  <li><b>Signal Fire</b> protects you from Attacks until your next turn. <b>Buccaneer</b> can be played from your hand whenever anyone gains a Treasure.</li></ul>
+  <h2>Adventures rules</h2>
+  <ul><li><b>Events</b> are bought like cards (they use a Buy) but give a one-time effect instead of a card. Some can only be bought once per turn.</li>
+  <li><b>Duration</b> cards (orange) do something now and at the start of your next turn; they stay in play until then. Retainer and Legend stay in play for the rest of the game.</li>
+  <li><b>Reserve</b> cards go on your Tavern mat after you play them. Later you can <b>call</b> them when their condition comes up; the game will ask you.</li>
+  <li><b>Travellers</b> (Squire, Farmhand and their upgrades): when one is discarded from play, you may exchange it for the next card in its line. Squire → Scavenger → Swordsman → Paladin → Legend; Farmhand → Recruit → Outlaw → Acolyte → Sage.</li>
+  <li><b>Tokens:</b> some Events put your tokens on Supply piles (shown on the pile). +1 Card / +1 Action / +1 Buy / +$1 tokens give you that bonus first whenever you play a card from that pile. The −$2 token makes that pile cheaper on your turns, and the Trashing token lets you trash a card from hand when you buy from that pile.</li>
+  <li><b>−1 Card token:</b> the next time you draw, you draw one fewer. <b>−$1 token:</b> the next time you get $, you get $1 less. <b>Journey token</b> starts face up; some cards flip it.</li></ul>
+  <h2>Game end</h2>
+  <p>The game ends after a turn in which <b>the Province pile runs out</b> or <b>any 3 supply piles are empty</b>. Count VP across all your cards. If VP is tied, the player who took fewer turns wins.</p>
+  <h2>Tips</h2>
+  <ul><li>Early on, buy Silver and a few good Actions. Gold at $6–7, Province at $8.</li>
+  <li>Trashing weak cards (Hermitage, Renovate) makes your good cards come up more often.</li>
+  <li>Don't buy victory cards too early: they clog your hand. Start greening once Provinces are flowing.</li>
+  <li>Too many "terminal" actions (ones without +Action) will collide in your hand. Mix in villages like Waystation or Carnival.</li></ul>
+  <h2>Controls</h2>
+  <ul><li>During your Action phase you can only play Actions. To move on to Treasures, press <b>End actions</b> (or <b>Play treasures</b> to play them all at once); this happens automatically when you have no Actions left to play.</li>
+  <li>Tap or click a highlighted card in your hand to play it; tap a supply pile to buy it. ${phone.matches ? 'Tap a pile, or long-press any card, to see it up close.' : 'Click any card you can\'t play or buy right now, or right-click any card, to see it up close.'}${phone.matches ? '' : ' Shortcuts: <b>T</b> treasures, <b>A</b> end actions, <b>E</b> end turn, <b>U</b> undo, <b>Enter</b> confirm.'}</li>
+  <li>When a card asks you to choose, a blue bar appears at the top. Select cards, then confirm.</li>
+  <li><b>Take back:</b> if you play an Action card that asks you to choose something (like Carpenter or Renovate), you can press <b>↶ Take back</b> while it's waiting for your choice. The card returns to your hand and you get your Action back. This only works if the card hasn't drawn or revealed any cards or affected another player yet.</li>
+  <li><b>Undo:</b> ${S && S.options && S.options.undo ? 'undo is <b>on</b> for this table, so you can also take back' : 'if the host turns on <b>Allow undo</b> in the lobby, you can also take back'} finished plays and buys from this turn, with the same limits.</li></ul>
+  <h2>${inGame ? 'Kingdom cards in this game' : 'All kingdom cards'}</h2>
+  <div class="refgrid">${kingdom.map((n) => card(n, { size: 'ref' })).join('')}</div>
+  <h2>Base cards</h2>
+  <div class="refgrid">${BASE.map((n) => card(n, { size: 'ref' })).join('')}</div>
+  <div class="actions"><button class="alt" data-act="closeSheet">Close</button></div></div>`;
+}
+
+function renderOver() {
+  if (S.state !== 'over' || !S.results) return set('over', '');
+  set('over', `<div class="overlay"><div class="panel"><h1>Game over</h1><table><tr><th>Player</th><th>VP</th><th>Turns</th><th>Deck</th></tr>
+    ${S.results.map((r) => `<tr><td>${r.winner ? '🏆 ' : ''}${botTag(r)}<b>${esc(r.name)}</b>${r.bot ? ` <span class="muted" style="font-size:11px">${r.bot === 'best' ? '⭐ best strategy' : r.bot === 'takeover' ? 'bot took over' : 'explorer'}</span>` : ''}${r.strategy ? `<div class="muted" style="font-size:11px;max-width:260px">${esc(r.strategy)}</div>` : ''}</td><td>${r.vp}${r.tokens ? `<br><span class="muted" style="font-size:11px">${r.tokens} from tokens</span>` : ''}${r.landmarks ? `<br><span class="muted" style="font-size:11px">${r.landmarks > 0 ? '+' : ''}${r.landmarks} landmarks</span>` : ''}</td><td>${r.turns}</td>
+      <td class="muted">${Object.entries(r.counts).sort((a, b) => info(b[0]).cost - info(a[0]).cost).map(([n, c]) => `${c}× ${esc(n)}`).join(', ')}</td></tr>`).join('')}
+    </table><p>${S.hostId === S.you ? '<button data-act="newGame">Back to lobby</button>' : '<span class="muted">Waiting for the host…</span>'} <button class="alt" data-act="saveLog">⬇ Save game log</button></p></div></div>`);
+}
+
+// ---------- input ----------
+function inspect(n) {
+  if (!n || !STATIC || !STATIC.cards[n] || !S) return;
+  const back = sheet && sheet.kind !== 'pile' ? sheet : (sheet && sheet.back) || null;
+  sheet = { kind: 'pile', n, back };
+  render();
+}
+// Right-click (or long-press) any card to see it up close.
+document.addEventListener('contextmenu', (e) => {
+  const c = e.target.closest('[data-card]');
+  if (!c || !S) return;
+  e.preventDefault();
+  inspect(c.dataset.card);
+});
+
+document.addEventListener('click', (e) => {
+  const cardEl = e.target.closest('[data-card]');
+  const actEl = e.target.closest('[data-act]');
+  // A card with no action of its own (or inside a sheet) opens the inspector instead.
+  if (cardEl && S && (!actEl || (actEl !== cardEl && actEl.contains(cardEl))) && !cardEl.classList.contains('big')) return inspect(cardEl.dataset.card);
+  const t = actEl;
+  if (!t) return;
+  const a = t.dataset.act, pr = S && S.prompt;
+  switch (a) {
+    case 'noop': return;
+    case 'join': return join();
+    case 'copyInvite': return copyInvite();
+    case 'selectInvite': t.select(); return;
+    case 'leave': return send({ type: 'leave' });
+    case 'start': return send({ type: 'start' });
+    case 'randomKingdom': return send({ type: 'randomKingdom' });
+    case 'toggleK': {
+      const k = new Set(S.kingdom); const n = t.dataset.n;
+      k.has(n) ? k.delete(n) : k.add(n);
+      t.classList.toggle('off');
+      return send({ type: 'setKingdom', kingdom: [...k] });
+    }
+    case 'hand': {
+      const i = Number(t.dataset.i);
+      if (pr && pr.type === 'hand') {
+        if (!pr.allowed.includes(i)) return inspect(t.dataset.card);
+        if (sel.includes(i)) sel = sel.filter((x) => x !== i);
+        else if (pr.max === 1) sel = [i];
+        else if (sel.length < pr.max) sel.push(i);
+        return renderGame();
+      }
+      if (!pr && t.classList.contains('hl')) { t.classList.add('pending'); send({ type: 'play', index: i }); return; }
+      return inspect(t.dataset.card);
+    }
+    case 'inplay': {
+      const i = Number(t.dataset.i);
+      if (!pr || pr.from !== 'inPlay' || !pr.allowed.includes(i)) return;
+      if (sel.includes(i)) sel = sel.filter((x) => x !== i);
+      else if (pr.max === 1) sel = [i];
+      else if (sel.length < pr.max) sel.push(i);
+      return renderGame();
+    }
+    case 'pile': {
+      const n = t.dataset.n;
+      if (phone.matches) { sheet = { kind: 'pile', n }; return renderGame(); }
+      if (pr && pr.type === 'supply') { if (pr.allowed.includes(n)) send({ type: 'respond', id: pr.id, value: n }); else inspect(n); return; }
+      if (!pr && S.currentId === S.you && t.classList.contains('hl')) { t.classList.add('pending'); send({ type: 'buy', name: n }); return; }
+      return inspect(n);
+    }
+    case 'buyPile': sheet = null; send({ type: 'buy', name: t.dataset.n }); return renderGame();
+    case 'choosePile': sheet = null; if (pr) send({ type: 'respond', id: pr.id, value: t.dataset.n }); return renderGame();
+    case 'rules': sheet = { kind: 'rules' }; return render();
+    case 'toggleUndo': return send({ type: 'setOptions', options: { undo: t.checked } });
+    case 'toggleSet': {
+      const sets = new Set(S.options.sets); const id = t.dataset.set;
+      t.checked ? sets.add(id) : sets.delete(id);
+      if (!sets.size) { t.checked = true; return; }
+      return send({ type: 'setOptions', options: { sets: [...sets] } });
+    }
+    case 'toggleX': {
+      const x = new Set(S.extras); const n = t.dataset.n;
+      x.has(n) ? x.delete(n) : x.add(n);
+      t.classList.toggle('off');
+      return send({ type: 'setExtras', extras: [...x] });
+    }
+    case 'choice': return send({ type: 'respond', id: pr.id, value: Number(t.dataset.i) });
+    case 'payDebt': return send({ type: 'payDebt' });
+    case 'undo': return send({ type: 'undo' });
+    case 'cancelPlay': sheet = null; return send({ type: 'cancel' });
+    case 'sheetLog': sheet = { kind: 'log' }; return renderGame();
+    case 'sheetDeck': sheet = { kind: 'deck' }; return renderGame();
+    case 'sheetPlayers': sheet = { kind: 'players' }; return renderGame();
+    case 'closeSheet': sheet = sheet && sheet.back ? sheet.back : null; return render();
+    case 'confirm': return send({ type: 'respond', id: pr.id, value: sel });
+    case 'skip': return send({ type: 'respond', id: pr.id, value: null });
+    case 'yes': return send({ type: 'respond', id: pr.id, value: true });
+    case 'no': return send({ type: 'respond', id: pr.id, value: false });
+    case 'playAll': case 'endActions': case 'endTurn': case 'newGame': case 'addBot': return send({ type: a });
+    case 'removeBot': return send({ type: 'removeBot', id: t.dataset.id });
+    case 'saveLog': { // the server sends the whole log as a .txt download
+      e.preventDefault();
+      const a = document.createElement('a');
+      a.href = '/api/log?token=' + encodeURIComponent(token); a.download = '';
+      document.body.appendChild(a); a.click(); a.remove();
+      return;
+    }
+    case 'kick': {
+      const p = S.players.find((q) => q.id === t.dataset.id);
+      if (!p) return;
+      if (!p.bot && !confirm(S.state === 'playing' ? `Remove ${p.name}? A bot will play their seat for the rest of this game.` : `Remove ${p.name} from the table?`)) return;
+      return send({ type: 'kick', id: p.id });
+    }
+    case 'abort': if (confirm('Abort this game and return everyone to the lobby?')) send({ type: 'abort' }); return;
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'pcSel') send({ type: 'setOptions', options: { platColony: e.target.value } });
+});
+
+// Desktop keyboard shortcuts: T = play treasures, E = end turn, A = end actions, Enter = confirm prompt
+document.addEventListener('keydown', (e) => {
+  if (!S || !screen || screen === 'join' || e.target.tagName === 'INPUT') return;
+  const undoBtn = () => document.querySelector('[data-act="cancelPlay"]') || document.querySelector('[data-act="undo"]');
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { const u = undoBtn(); if (u) { e.preventDefault(); u.click(); } return; }
+  if (e.key.toLowerCase() === 'u') { const u = undoBtn(); if (u) { e.preventDefault(); u.click(); } return; }
+  const k = e.key.toLowerCase();
+  const map = { t: 'playAll', e: 'endTurn', a: 'endActions', u: 'undo', d: 'sheetDeck', enter: 'confirm', escape: 'closeSheet' };
+  const btn = map[k] && document.querySelector(`[data-act="${map[k]}"]:not(:disabled)`);
+  if (btn) { e.preventDefault(); btn.click(); }
+});
+
+// Re-layout when rotating a phone or resizing across the breakpoint.
+phone.addEventListener('change', () => { if (screen === 'game') { screen = null; render(); } });
+
+if (token) connect(); else render();
+</script>
+</body>
+</html>
