@@ -59,7 +59,7 @@ class Game {
     this.players = [];
     this.hostId = null;
     this.state = 'lobby';
-    this.options = { undo: false, sets: ['base'], platColony: 'auto' };
+    this.options = { undo: false, sets: ['base'], platColony: 'auto', timer: { on: true, turnSec: 60, bankMin: 15 }, readMin: 5 };
     this.kingdom = randomKingdom(this.options.sets);
     this.extras = [];
     this.listeners = new Set();
@@ -72,6 +72,9 @@ class Game {
   reset() {
     this.logLines = [];
     this.fullLog = []; // every line of this game, with times, for the text export
+    if (this.ready && this.ready.timer) clearTimeout(this.ready.timer);
+    this.ready = null; // pre-game reading time (see startGame)
+    this.paused = false;
     this.startedAt = null;
     this.supply = {};
     this.nonSupply = [];
@@ -144,12 +147,12 @@ class Game {
   log(m) {
     if (this.training) return;
     this.logSeq = (this.logSeq || 0) + 1;
-    this.logLines.push({ s: this.logSeq, m });
+    this.logLines.push({ s: this.logSeq, m, t: Date.now() });
     if (this.logLines.length > 400) this.logLines.shift();
     if (this.fullLog.length < 50000) this.fullLog.push({ t: Date.now(), m });
     this.changed();
   }
-  logSince(seq) { return this.logLines.filter((l) => l.s > seq).map((l) => l.m); }
+  logSince(seq) { return this.logLines.filter((l) => l.s > seq).map((l) => ({ t: l.t, m: l.m })); }
 
   // The whole game as plain text: setup, every log line with its time, and the final scores.
   exportLog() {
@@ -606,7 +609,51 @@ class Game {
     if (this.curseTreasure) this.log('Quack is in this game: Curses are also Treasures worth $1.');
     this.tainted = false;
     if (this.onStart) await this.onStart(this); // live games: give bot seats their strategies
+    const readMs = this.training ? 0 : (this.options.readMin || 0) * 60000;
+    if (readMs > 0 && this.players.some((p) => !p.bot)) {
+      // Reading time: everyone can study the board; play starts when every human is ready, or when time is up.
+      this.ready = { until: Date.now() + readMs, ids: [], timer: null };
+      this.armReadyTimer(readMs);
+      this.log(`📖 Reading time: up to ${this.options.readMin} minute${this.options.readMin > 1 ? 's' : ''} to study the board. Play starts when everyone clicks Ready.`);
+      this.changed();
+      return;
+    }
     await this.startTurn();
+  }
+  armReadyTimer(ms) {
+    const gen = this.gen;
+    clearTimeout(this.ready.timer);
+    this.ready.timer = setTimeout(() => { if (this.gen === gen && this.ready && !this.paused) { this.log('Reading time is over.'); this.beginPlay(); } }, ms);
+  }
+  // Host pause: freezes everything (moves, choices, Ready, bots, the turn clock and the reading-time countdown).
+  setPaused(on, by) {
+    if (on === !!this.paused) return;
+    if (on && this.clockCharge) this.clockCharge(); // bill the clock up to this exact moment
+    this.paused = on;
+    if (this.ready) {
+      if (on) { this.ready.left = Math.max(0, this.ready.until - Date.now()); clearTimeout(this.ready.timer); }
+      else { this.ready.until = Date.now() + this.ready.left; this.armReadyTimer(this.ready.left); }
+    }
+    this.log(on ? `⏸ ${by.name} paused the game.` : `▶ ${by.name} resumed the game.`);
+    this.changed();
+  }
+  async beginPlay() {
+    if (!this.ready) return;
+    clearTimeout(this.ready.timer);
+    this.ready = null;
+    this.log('All set — the game begins!');
+    this.busy = true;
+    try { await this.startTurn(); } finally { this.busy = false; this.changed(); }
+  }
+  async setReady(p, on) {
+    if (!this.ready || p.bot) return;
+    const ids = this.ready.ids.filter((id) => id !== p.id);
+    if (on) ids.push(p.id);
+    if (on !== this.ready.ids.includes(p.id)) this.log(`${p.name} is ${on ? 'ready' : 'no longer ready'}.`);
+    this.ready.ids = ids;
+    const humans = this.players.filter((q) => !q.bot);
+    if (humans.every((q) => ids.includes(q.id))) return this.beginPlay();
+    this.changed();
   }
 
   async startTurn() {
@@ -659,9 +706,15 @@ class Game {
   }
 
   async act(p, a) {
+    if (a.type === 'pause') { if (p.id === this.hostId && this.state === 'playing') this.setPaused(!!a.on, p); return; }
+    if (this.paused && this.state === 'playing' && !['kick', 'abort'].includes(a.type)) return; // paused: nothing else happens
     if (a.type === 'respond') return this.respond(p, a.id, a.value);
     if (a.type === 'cancel') return this.cancelPlay(p);
-    if (a.type === 'kick') { if (p.id === this.hostId && a.id !== p.id) this.kick(a.id); return; }
+    if (a.type === 'kick') { if (p.id === this.hostId && a.id !== p.id) { this.kick(a.id); if (this.ready) this.setReady(p, this.ready.ids.includes(p.id)); } return; }
+    if (this.state === 'playing' && this.ready && a.type !== 'abort') { // reading time: only Ready / not ready (and the host's Abort)
+      if (a.type === 'ready') await this.setReady(p, !!a.on);
+      return;
+    }
     if (this.state === 'lobby') {
       if (a.type === 'leave') return this.removePlayer(p);
       if (p.id !== this.hostId) return;
@@ -672,6 +725,13 @@ class Game {
       if (a.type === 'randomKingdom') { this.kingdom = randomKingdom(this.options.sets); this.extras = randomExtras(this.options.sets); this.changed(); }
       if (a.type === 'setOptions' && a.options) {
         if ('undo' in a.options) this.options.undo = !!a.options.undo;
+        if ('readMin' in a.options && Number.isFinite(Number(a.options.readMin))) this.options.readMin = Math.min(30, Math.max(0, Math.round(Number(a.options.readMin))));
+        if (a.options.timer && typeof a.options.timer === 'object') { // turn timer (clock.js)
+          const t = a.options.timer, cur = this.options.timer;
+          const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+          this.options.timer = { on: 'on' in t ? !!t.on : cur.on, turnSec: 'turnSec' in t ? num(t.turnSec, 10, 600, cur.turnSec) : cur.turnSec,
+            bankMin: 'bankMin' in t ? num(t.bankMin, 0, 120, cur.bankMin) : cur.bankMin };
+        }
         if (['auto', 'always', 'never'].includes(a.options.platColony)) this.options.platColony = a.options.platColony;
         if (Array.isArray(a.options.sets)) {
           const sets = SETS.map((s) => s.id).filter((id) => a.options.sets.includes(id));
@@ -941,6 +1001,7 @@ class Game {
         discardCount: q.discard.length, vp: this.state === 'lobby' ? 0 : this.vp(q), vpTokens: q.vpTokens, debt: q.debt,
         tavern: q.tavern, waitingInPlay: this.state === 'playing' && q !== c ? q.inPlay : [], waiting: !!q.prompt, turns: q.turns,
         journeyUp: q.journeyUp, minusCard: q.minusCard, minusCoin: q.minusCoin, inherited: q.inherited,
+        clock: q.bankMs != null && !q.bot ? { bank: q.bankMs, turn: q.turnLeftMs } : null,
         tokens: q.tokens, setAsideCount: q.setAside.flat().length,
         islandMat: q.islandMat, nativeCount: q.nativeMat.length,
       })),
@@ -964,6 +1025,9 @@ class Game {
         inPlay: counts(p.inPlay), tavern: counts(p.tavern), setAside: counts([...p.setAside.flat(), ...p.stash]),
         nativeMat: counts(p.nativeMat), islandMat: counts(p.islandMat),
       },
+      clock: this.clockInfo ? { ...this.clockInfo, ago: Date.now() - this.clockInfo.since } : null,
+      paused: !!this.paused,
+      ready: this.ready ? { left: this.paused ? this.ready.left : this.ready.until - Date.now(), ids: this.ready.ids, humans: this.players.filter((q) => !q.bot).length } : null, // ago: ms already elapsed when sent
       lingering: this.lingering.map((l) => ({ kind: l.kind, card: l.card || null, owner: (this.players.find((q) => q.id === l.owner) || {}).name })),
       costs: Object.fromEntries([...Object.keys(this.supply), ...this.extras].map((n) => [n, this.costOf(n, c, true)])),
       buyable: [...Object.keys(this.supply), ...this.extras].filter((n) => this.canBuyNow(c, n)),

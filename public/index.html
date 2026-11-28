@@ -109,6 +109,18 @@
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--good); margin-right:5px; }
   .dot.off { background:#777; }
   button.mini { padding:1px 7px; font-size:11px; margin-left:4px; }
+  .log .lt { color:var(--muted, #8a9a8a); font-size:10px; margin-right:6px; font-variant-numeric:tabular-nums; }
+  .pausecover { position:fixed; left:0; right:0; bottom:0; top:54px; z-index:40; background:rgba(8,14,10,.62); display:flex; align-items:center; justify-content:center; }
+  .pausecover .box { background:var(--panel, #22352a); border:1px solid var(--line, #3a5040); border-radius:12px; padding:18px 26px; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+  .pausecover .box h2 { margin:0 0 6px; }
+  .clk { font-size:11px; color:var(--muted, #aaa); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* fixed-width slots so ticking clocks never resize the player panel, chips or top bar */
+  [data-clk] { display:inline-block; min-width:11.5em; vertical-align:baseline; }
+  [data-readyclk] { display:inline-block; min-width:3.2em; text-align:right; }
+  .clk.on { color:#9be59b; font-weight:bold; }
+  .clk.on.bank { color:#ffb347; }
+  .clk.on.low { color:#ff6b6b; animation: clkblink 1s steps(2) infinite; }
+  @keyframes clkblink { 50% { opacity:.45; } }
   a.logdl { font-size:11px; font-weight:normal; text-transform:none; letter-spacing:0; color:var(--muted, #aaa); text-decoration:none; }
   a.logdl:hover { text-decoration:underline; }
   .log { height:340px; overflow-y:auto; font-size:12px; background:#121d17; border-radius:8px; padding:8px; border:1px solid var(--line); }
@@ -216,7 +228,7 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.reset) { logLines = []; logTotal = 0; logShown = 0; if (cache.logEl) cache.logEl.innerHTML = ''; }
     if (m.log) { logLines.push(...m.log); logTotal += m.log.length; if (logLines.length > 300) logLines.splice(0, logLines.length - 300); }
-    if (m.v) S = m.v;
+    if (m.v) { S = m.v; S._recv = performance.now(); }
     if (S) schedule();
   };
   es.addEventListener('invalid', () => { es.close(); es = null; token = null; localStorage.removeItem('holdfast_token'); S = null; render(); });
@@ -306,8 +318,59 @@ async function copyInvite() {
   if (navigator.share && phone.matches && !ok) navigator.share({ title: 'Join my Holdfast game', url: input.value }).catch(() => {});
 }
 
+// ---------- turn timer (clock.js on the server) ----------
+// Remaining time for player p right now: the per-turn allowance first, then the time bank.
+function clockLeft(p) {
+  if (!p.clock || !S.clock) return null;
+  let { bank, turn } = p.clock;
+  if (S.clock.who === p.id) {
+    const el = S.clock.ago + (performance.now() - S._recv);
+    const t = Math.min(turn, el); turn -= t; bank = Math.max(0, bank - (el - t));
+  }
+  return { bank, turn, active: S.clock.who === p.id };
+}
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function clockHTML(p) {
+  const c = clockLeft(p);
+  if (!c) return '';
+  if (!c.active) return `<span class="clk">🏦 ${mmss(c.bank)}</span>`;
+  const usingBank = c.turn <= 0, low = c.turn + c.bank < 10000;
+  return `<span class="clk on ${usingBank ? 'bank' : ''} ${low ? 'low' : ''}">${usingBank ? `⏳ bank ${mmss(c.bank)}` : `⏱ ${mmss(c.turn)} · 🏦 ${mmss(c.bank)}`}</span>`;
+}
+const clockSpan = (p) => (p.clock && S.clock ? ` <span data-clk="${p.id}">${clockHTML(p)}</span>` : '');
+setInterval(() => { // tick the visible clocks without re-rendering the page
+  const rc = S && S.ready && document.querySelector('[data-readyclk]');
+  if (rc) rc.textContent = mmss(readyLeft());
+  if (!S || !S.clock) return;
+  for (const el of document.querySelectorAll('[data-clk]')) {
+    const p = S.players.find((q) => q.id === el.dataset.clk);
+    if (p) { const h = clockHTML(p); if (el.innerHTML !== h) el.innerHTML = h; }
+  }
+}, 250);
 // During a game every bot just shows 🤖 (the server doesn't say which one plays the best strategy); the results reveal it.
 const botTag = (p) => (p.bot ? `<span title="${p.bot === 'best' ? 'Bot: played the best strategy' : p.bot === 'explore' ? 'Bot: explored a variation' : 'Bot'}">${p.bot === 'best' ? '🤖⭐ ' : '🤖 '}</span>` : '');
+// Pre-game reading time: countdown + Ready toggle in the top bar.
+function readyLeft() { return S.ready ? Math.max(0, S.ready.left - (S.paused ? 0 : performance.now() - S._recv)) : 0; }
+function readyBar() {
+  const me = S.ready.ids.includes(S.you), n = S.ready.ids.length;
+  return `<b style="color:var(--accent)">📖 Reading time</b> <span data-readyclk class="clk on">${mmss(readyLeft())}</span>
+    <span class="muted">· ready ${n}/${S.ready.humans}</span>
+    <button class="${me ? 'alt' : ''}" data-act="ready" data-on="${me ? '' : '1'}" style="margin-left:6px;padding:4px 12px">${me ? '↩ Not ready' : '✋ Ready'}</button>`;
+}
+function readOptionHTML(host) {
+  const m = S.options.readMin ?? 5;
+  if (!host) return `<div class="muted" style="margin-top:6px">Reading time before the game: ${m ? `${m} min (or until everyone is ready)` : 'off'}</div>`;
+  return `<div class="toggle" style="margin-top:6px">Reading time before the game: <input id="readMin" type="number" min="0" max="30" step="1" value="${m}" style="width:64px"> minutes
+    <span class="muted">(play starts early once everyone clicks Ready; 0 = no reading time)</span></div>`;
+}
+function timerOptionsHTML(host) {
+  const t = S.options.timer || { on: false, turnSec: 60, bankMin: 15 };
+  const desc = `each turn ${t.turnSec} s, then a ${t.bankMin}-minute time bank per player`;
+  if (!host) return `<div class="muted" style="margin-top:6px">Turn timer: ${t.on ? desc : 'off'}</div>`;
+  return `<div class="toggle" style="margin-top:6px"><label><input type="checkbox" data-act="toggleTimer" ${t.on ? 'checked' : ''}> Turn timer</label>
+    ${t.on ? `<span class="muted"> — <input id="tmTurn" type="number" min="10" max="600" step="5" value="${t.turnSec}" style="width:72px"> seconds per turn, then a
+    <input id="tmBank" type="number" min="0" max="120" step="1" value="${t.bankMin}" style="width:64px"> minute time bank (each player). Out of time: the turn ends.</span>` : '<span class="muted"> (off)</span>'}</div>`;
+}
 // ---------- lobby ----------
 function renderLobby() {
   document.title = 'Holdfast — Lobby';
@@ -321,7 +384,8 @@ function renderLobby() {
     <div class="row">${host ? `<button data-act="start" ${S.kingdom.length ? '' : 'disabled'}>Start game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
     <button class="alt" data-act="rules">📖 Rules</button><button class="alt" data-act="leave">Leave</button></div>
     ${host ? `<label class="toggle"><input type="checkbox" data-act="toggleUndo" ${S.options.undo ? 'checked' : ''}> Allow undo <span class="muted">(take back finished plays and buys this turn, if they didn't reveal cards or affect others)</span></label>`
-           : `<div class="muted" style="margin-top:10px">Undo: ${S.options.undo ? 'on' : 'off'}</div>`}`);
+           : `<div class="muted" style="margin-top:10px">Undo: ${S.options.undo ? 'on' : 'off'}</div>`}
+    ${timerOptionsHTML(host)}${readOptionHTML(host)}`);
   renderSheet(null, false);
   const on = new Set(S.options.sets), xs = new Set(S.extras);
   const setsHTML = STATIC.sets.map((st) => `<label class="setbox ${on.has(st.id) ? 'on' : ''}">
@@ -354,7 +418,7 @@ const GAME_SKELETON = `
     </main>
     <aside class="side"><div class="panel zone"><h3>Players</h3><div id="players"></div></div><div class="panel"><h3 class="row between" style="display:flex">Log <a class="logdl" href="#" data-act="saveLog" title="Save the whole game log as a text file">⬇ Save</a></h3><div id="log" class="log"></div></div></aside>
   </div>
-  <div id="sheet"></div><div id="over"></div>`;
+  <div id="sheet"></div><div id="over"></div><div id="pausecover"></div>`;
 
 const BASE = ['Copper', 'Silver', 'Gold', 'Platinum', 'Estate', 'Duchy', 'Province', 'Colony', 'Curse'];
 
@@ -366,16 +430,20 @@ function renderGame() {
   }
   const pr = S.prompt;
   if (!pr || pr.id !== selFor) { sel = []; selFor = pr ? pr.id : null; }
-  const myTurn = S.currentId === S.you && S.state === 'playing';
+  const myTurn = S.currentId === S.you && S.state === 'playing' && !S.ready;
   const free = myTurn && !pr && !S.players.some((p) => p.waiting);
   const cur = nameOf(S.currentId);
   document.title = myTurn ? '▶ Your turn — Holdfast' : 'Holdfast';
   if (myTurn && !wasMyTurn && navigator.vibrate) navigator.vibrate(60);
   wasMyTurn = myTurn;
 
-  set('top', `<div><span class="brand">Holdfast</span>${myTurn ? '<b style="color:var(--accent)">Your turn</b>' : `${esc(cur)}'s turn`} <span class="muted">· ${S.phase}${S.noBuy ? ' · extra turn: no buying cards' : ''}</span></div>
+  set('pausecover', S.paused ? `<div class="pausecover"><div class="box"><h2>⏸ Paused</h2><div class="muted">${S.hostId === S.you
+    ? 'Nobody can make a move until you resume.</div><button data-act="pause" data-on="" style="margin-top:10px">▶ Resume</button>'
+    : 'The host paused the game. Everything is frozen until they resume.</div>'}</div></div>` : '');
+  set('top', `<div><span class="brand">Holdfast</span>${S.ready ? readyBar() : myTurn ? '<b style="color:var(--accent)">Your turn</b>' : `${esc(cur)}'s turn`} <span class="muted" ${S.ready ? 'hidden' : ''}>· ${S.phase}${S.noBuy ? ' · extra turn: no buying cards' : ''}</span>${(() => { const w = S.clock && S.players.find((q) => q.id === S.clock.who); return w ? clockSpan(w) : ''; })()}</div>
     <div class="stats"><span><span class="lbl">Actions </span><b>${S.actions}</b>${phone.matches ? ' act' : ''}</span><span><span class="lbl">Buys </span><b>${S.buys}</b>${phone.matches ? ' buy' : ''}</span><span><span class="lbl">Coins </span><b>$${S.coins}</b></span>${S.debt ? `<span style="border-color:#8a3329"><span class="lbl">Debt </span><b style="color:#ff9a8a">${S.debt}</b>${phone.matches ? ' debt' : ''}</span>` : ''}
     ${!phone.matches ? '<button class="alt" data-act="rules" style="margin-left:8px;padding:4px 10px">Rules</button>' : ''}
+    ${S.hostId === S.you && S.state === 'playing' ? `<button class="${S.paused ? '' : 'alt'}" data-act="pause" data-on="${S.paused ? '' : '1'}" style="margin-left:4px;padding:4px 10px">${S.paused ? '▶ Resume' : '⏸ Pause'}</button>` : ''}
     ${S.hostId === S.you && S.state === 'playing' && !phone.matches ? '<button class="alt" data-act="abort" style="margin-left:4px;padding:4px 10px">Abort</button>' : ''}</div>`);
 
   // prompt / waiting bar
@@ -396,7 +464,7 @@ function renderGame() {
   set('prompt', promptHTML);
 
   // phone-only: player chips + last log line
-  set('chips', S.players.map((p) => `<span class="chip ${p.id === S.currentId ? 'cur' : ''}">${p.connected ? '' : '⚠️ '}${botTag(p)}${esc(p.name)} · ${p.vp} VP${p.debt ? ` · ${p.debt} debt` : ''}${p.waiting ? ' · …' : ''}</span>`).join('') +
+  set('chips', S.players.map((p) => `<span class="chip ${p.id === S.currentId ? 'cur' : ''}">${p.connected ? '' : '⚠️ '}${botTag(p)}${esc(p.name)} · ${p.vp} VP${p.debt ? ` · ${p.debt} debt` : ''}${p.waiting ? ' · …' : ''}${clockSpan(p)}</span>`).join('') +
     `<span class="chip btn" data-act="sheetLog">📜 Log</span><span class="chip btn" data-act="sheetDeck">My deck</span><span class="chip btn" data-act="rules">Rules</span><span class="chip btn" data-act="sheetPlayers">Details</span>${S.hostId === S.you ? '<span class="chip btn" data-act="abort">Abort</span>' : ''}`);
   set('ticker', (logLines.slice(-3).map(logRow).join('') || '<div class="muted">Game log</div>') + '<button class="alt fullbtn" data-act="sheetLog">⤢ Full log</button>');
 
@@ -443,7 +511,7 @@ function renderGame() {
 
   // desktop sidebar
   set('players', S.players.map((p) => `<div class="player ${p.id === S.currentId ? 'cur' : ''}">
-      <div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}<b>${esc(p.name)}</b>${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}</div>
+      <div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}<b>${esc(p.name)}</b>${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP${clockSpan(p)}${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}</div>
       <div class="muted">Hand ${p.handCount} · Deck ${p.deckCount} · Discard ${p.discardCount}${p.vpTokens ? ` · ${p.vpTokens} VP tokens` : ''}${p.debt ? ` · <span style="color:#ff9a8a">${p.debt} debt</span>` : ''}${p.tavern.length ? `<br>Tavern: ${esc(p.tavern.join(', '))}` : ''}${p.islandMat && p.islandMat.length ? `<br>Atoll mat: ${esc(p.islandMat.join(', '))}` : ''}${p.nativeCount ? `<br>Reef Hamlet mat: ${p.nativeCount} card(s)` : ''}${p.waitingInPlay.length ? `<br>In play: ${esc(p.waitingInPlay.join(', '))}` : ''}${statusBits(p) ? `<br>${statusBits(p).slice(3)}` : ''}${p.waiting ? ' · <i>deciding…</i>' : ''}</div></div>`).join(''));
   appendLog();
 
@@ -463,7 +531,12 @@ function statusBits(p) {
   if (toks.length) out.push('tokens: ' + toks.join(', '));
   return out.length ? ' · ' + out.join(' · ') : '';
 }
-const logRow = (l) => `<div class="${l.startsWith('—') ? 'turn' : ''}">${esc(l)}</div>`;
+// Log lines arrive as {t, m} (t = server time in ms), shown with the time in the viewer's own clock.
+const hhmm = (t) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const logRow = (l) => {
+  const m = typeof l === 'string' ? l : l.m, t = typeof l === 'string' ? null : l.t;
+  return `<div class="${m.startsWith('—') ? 'turn' : ''}">${t ? `<span class="lt">${hhmm(t)}</span>` : ''}${esc(m)}</div>`;
+};
 function appendLog() {
   const el = cache.logEl;
   if (!el || logShown === logTotal) return;
@@ -663,6 +736,9 @@ document.addEventListener('click', (e) => {
     case 'choosePile': sheet = null; if (pr) send({ type: 'respond', id: pr.id, value: t.dataset.n }); return renderGame();
     case 'rules': sheet = { kind: 'rules' }; return render();
     case 'toggleUndo': return send({ type: 'setOptions', options: { undo: t.checked } });
+    case 'ready': return send({ type: 'ready', on: !!t.dataset.on });
+    case 'pause': return send({ type: 'pause', on: !!t.dataset.on });
+    case 'toggleTimer': return send({ type: 'setOptions', options: { timer: { on: t.checked } } });
     case 'toggleSet': {
       const sets = new Set(S.options.sets); const id = t.dataset.set;
       t.checked ? sets.add(id) : sets.delete(id);
@@ -708,6 +784,9 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pcSel') send({ type: 'setOptions', options: { platColony: e.target.value } });
+  if (e.target.id === 'tmTurn') send({ type: 'setOptions', options: { timer: { turnSec: e.target.value } } });
+  if (e.target.id === 'readMin') send({ type: 'setOptions', options: { readMin: e.target.value } });
+  if (e.target.id === 'tmBank') send({ type: 'setOptions', options: { timer: { bankMin: e.target.value } } });
 });
 
 // Desktop keyboard shortcuts: T = play treasures, E = end turn, A = end actions, Enter = confirm prompt

@@ -176,6 +176,26 @@ Empires is coming next.
 | Warehouse | Dockshed |
 | Wharf | Quay |
 
+## Reading time and Ready
+
+After the host presses Start, everyone gets up to **5 minutes** (the host can change this in the lobby; 0 turns it off) to study the kingdom and their opening hand. A countdown and a **✋ Ready** button appear in the top bar; click again (**↩ Not ready**) to take it back. Play starts as soon as every human is ready, or when the time runs out. Bots are always ready, and nobody's turn clock runs during reading time. If a bot is training during the game, it gets this time too.
+
+Every log line shows the time it happened, in each viewer's own clock.
+
+## Pause
+
+During reading time or the game, the host can press **⏸ Pause** in the top bar. Everything freezes: nobody can play, buy, answer a choice or click Ready, bots stop, and the turn clocks and the reading-time countdown stop. Everyone sees a "Paused" screen, and the log records who paused and resumed. **▶ Resume** (in the top bar or on the pause screen) carries on exactly where things stopped, with the same turn and the same time left. The host can still remove players or abort the game while it's paused.
+
+## Turn timer (poker-style time bank)
+
+It's on by default, and the host can change it in the lobby: **Turn timer — 60 seconds per turn, then a 15-minute time bank**.
+
+- Each turn you get the per-turn time (60 s). If you take longer, the extra comes out of your **time bank**, which lasts the whole game and never refills. Your bank never goes down on other players' turns.
+- If someone has to make a choice on another player's turn (an Attack, a Reaction), they get a fresh 60 s for it, then their bank.
+- **Out of time** (allowance and bank both used up): your turn ends right there (no more plays or buys), or a pending choice gets the default answer. From then on you get only the per-turn time each turn.
+- Clocks show next to each name and in the top bar: ⏱ green while on the per-turn time, ⏳ orange once a bank is in use, and flashing red with under 10 s left. The log notes when someone starts using their bank or runs out.
+- Bots are never timed. Settings: 10–600 seconds per turn, 0–120 minutes of bank; untick to turn it off.
+
 ## Saving the game log
 
 Press **⬇ Save** on the Log panel, on the full-screen log on phones, or on the game-over screen. It downloads the whole game as a text file such as `holdfast-log-20261126-2154.txt`. The file has the kingdom, the turn order, every log line with its time, and the final scores, including each bot's strategy. It works mid-game too. Any player can save it, and the file holds only what everyone could already see in the log.

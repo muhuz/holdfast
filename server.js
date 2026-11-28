@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const { Game, CARD_INFO, KINGDOM, EXTRAS, SETS } = require('./game');
 const { attachBots } = require('./bots');
+const { attachClock } = require('./clock');
 // ---- A fresh word-based link each time the server starts, e.g. http://brave-otter.local:3000 ----
 // It's announced on the local network with mDNS (Bonjour), so nothing needs to be installed.
 const ADJ = ['brave', 'clever', 'golden', 'jolly', 'lucky', 'mighty', 'noble', 'quick', 'royal', 'silver', 'swift', 'witty',
@@ -56,6 +57,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const game = new Game();
 attachBots(game);
+attachClock(game);
 const clients = new Set(); // { res, player }
 
 function push(c) {

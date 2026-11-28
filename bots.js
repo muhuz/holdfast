@@ -167,7 +167,7 @@ function attachBots(game) {
   const step = async () => {
     timer = null;
     const p = game.cur;
-    if (game.state !== 'playing' || !p || !p.bot || !p.policy || game.busy) return;
+    if (game.state !== 'playing' || !p || !p.bot || !p.policy || game.busy || game.paused || game.ready) return;
     let a = nextAction(game, p);
     const s = stateSig(game, p);
     stuck = s === lastSig ? stuck + 1 : 0;
@@ -179,7 +179,7 @@ function attachBots(game) {
   const schedule = () => {
     if (timer || game.state !== 'playing') return;
     const p = game.cur;
-    if (p && p.bot && !game.busy) timer = setTimeout(step, a_delay(game));
+    if (p && p.bot && !game.busy && !game.ready && !game.paused) timer = setTimeout(step, a_delay(game));
   };
   const a_delay = (g) => (g.phase === 'buy' && g.cur.turn && g.cur.turn.bought ? DELAY / 2 : DELAY);
   game.listeners.add(schedule);
