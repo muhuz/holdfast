@@ -58,13 +58,36 @@ const PUBLIC = path.join(__dirname, 'public');
 const game = new Game();
 attachBots(game);
 attachClock(game);
-const clients = new Set(); // { res, player }
+const clients = new Set(); // { send(event, data), close(), player, token, ... }
+
+// Two ways to receive updates: a Server-Sent Events stream (normal), or long-polling (fallback for proxies and
+// tunnels that hold back streamed responses). Both use the same client object; only send() differs.
+function sseClient(res, p) {
+  return { kind: 'sse', player: p, token: p.token, last: null, logSeq: 0, gen: null,
+    send: (event, data) => res.write(`${event ? `event: ${event}\n` : ''}data: ${data}\n\n`),
+    close: () => res.end() };
+}
+const pollers = new Map(); // client id -> long-poll client
+function pollClient(id, p) {
+  const c = { kind: 'poll', id, player: p, token: p.token, last: null, logSeq: 0, gen: null, queue: [], waiting: null, seen: Date.now(),
+    send(event, data) { c.queue.push(`{"e":${JSON.stringify(event || 'message')},"d":${data}}`); c.flush(); },
+    flush() { if (c.waiting && c.queue.length) { const r = c.waiting; c.waiting = null; clearTimeout(c.timer); r.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); r.end(`[${c.queue.splice(0).join(',')}]`); } },
+    close() { c.closed = true; } };
+  return c;
+}
+function dropClient(c) {
+  if (!clients.delete(c)) return;
+  if (c.kind === 'poll') pollers.delete(c.id);
+  c.player.connections--;
+  game.changed();
+}
+setInterval(() => { for (const c of pollers.values()) if (!c.waiting && Date.now() - c.seen > 40000) dropClient(c); }, 10000);
 
 function push(c) {
   if (!game.players.includes(c.player) || c.player.token !== c.token) { // left, or kicked (bot took the seat)
-    c.res.write('event: invalid\ndata: {}\n\n');
-    c.res.end();
-    clients.delete(c);
+    c.send('invalid', '{}');
+    c.close();
+    dropClient(c);
     return;
   }
   // Only send what changed: the view if it differs from the last one sent, plus new log lines.
@@ -79,10 +102,10 @@ function push(c) {
   if (log.length) parts.push(`"log":${JSON.stringify(log.slice(-200))}`);
   if (reset) parts.push('"reset":true');
   c.last = view;
-  c.res.write(`data: {${parts.join(',')}}\n\n`);
+  c.send(null, `{${parts.join(',')}}`);
 }
 game.listeners.add(() => { for (const c of [...clients]) push(c); });
-setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 15000);
+setInterval(() => { for (const c of clients) if (c.kind === 'sse') c.send('ping', '{}'); }, 15000);
 
 function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -122,13 +145,36 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     if (!p) { res.write('event: invalid\ndata: {}\n\n'); return res.end(); }
     req.socket.setNoDelay(true); // push small updates immediately
-    res.write(`event: static\ndata: ${STATIC()}\n\n`);
-    const c = { res, player: p, token: p.token, last: null, logSeq: 0, gen: null };
+    res.write(':' + ' '.repeat(2048) + '\n\n'); // padding: nudges proxies that hold back small responses into streaming
+    const c = sseClient(res, p);
+    c.send('static', STATIC());
     clients.add(c);
     p.connections++;
     game.changed();
     push(c);
-    req.on('close', () => { clients.delete(c); p.connections--; game.changed(); });
+    req.on('close', () => dropClient(c));
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/poll') { // long-poll fallback: waits up to 25 s for news
+    const id = String(url.searchParams.get('cid') || '').slice(0, 40);
+    let c = pollers.get(id);
+    const p = game.byToken(url.searchParams.get('token'));
+    if (!c) {
+      if (!p) return json(res, 200, [{ e: 'invalid', d: {} }]);
+      c = pollClient(id, p);
+      pollers.set(id, c); clients.add(c); p.connections++;
+      c.send('static', STATIC());
+      game.changed();
+      push(c);
+    }
+    if (c.waiting) { const old = c.waiting; c.waiting = null; old.writeHead(200, { 'Content-Type': 'application/json' }); old.end('[]'); }
+    c.seen = Date.now();
+    c.waiting = res;
+    c.timer = setTimeout(() => { if (c.waiting === res) { c.waiting = null; res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end('[]'); } }, 25000);
+    req.on('close', () => { if (c.waiting === res) { c.waiting = null; clearTimeout(c.timer); } c.seen = Date.now(); });
+    c.flush();
+    if (c.closed) { pollers.delete(id); }
     return;
   }
 

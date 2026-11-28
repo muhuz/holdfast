@@ -200,6 +200,10 @@ It's on by default, and the host can change it in the lobby: **Turn timer — 60
 
 Press **⬇ Save** on the Log panel, on the full-screen log on phones, or on the game-over screen. It downloads the whole game as a text file such as `holdfast-log-20261126-2154.txt`. The file has the kingdom, the turn order, every log line with its time, and the final scores, including each bot's strategy. It works mid-game too. Any player can save it, and the file holds only what everyone could already see in the log.
 
+## If the page stays blank (tunnels and proxies)
+
+Live updates normally use a streaming connection (Server-Sent Events). Some tunnels and proxies hold streamed responses back, so a player who joins through them would see only the background. When no update arrives within 4 seconds, the page switches to **long-polling** on its own, which works through any proxy. You'll see "No live updates over SSE; switching to polling" in the browser console. Nothing needs configuring.
+
 ## Removing players
 
 The host can remove anyone else with the **✕** next to their name.

@@ -109,7 +109,7 @@
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--good); margin-right:5px; }
   .dot.off { background:#777; }
   button.mini { padding:1px 7px; font-size:11px; margin-left:4px; }
-  .log .lt { color:var(--muted, #8a9a8a); font-size:10px; margin-right:6px; font-variant-numeric:tabular-nums; }
+  .lt { color:var(--muted, #8a9a8a); font-size:10px; margin-right:6px; font-variant-numeric:tabular-nums; }
   .pausecover { position:fixed; left:0; right:0; bottom:0; top:54px; z-index:40; background:rgba(8,14,10,.62); display:flex; align-items:center; justify-content:center; }
   .pausecover .box { background:var(--panel, #22352a); border:1px solid var(--line, #3a5040); border-radius:12px; padding:18px 26px; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.4); }
   .pausecover .box h2 { margin:0 0 6px; }
@@ -222,16 +222,36 @@ const nameOf = (id) => (S.players.find((p) => p.id === id) || {}).name;
 // ---------- networking ----------
 function connect() {
   if (es) es.close();
+  // Live updates arrive over Server-Sent Events. Some tunnels/proxies hold streamed responses back, so if nothing
+  // arrives within a few seconds we switch to long-polling, which works everywhere.
+  if (usePoll) return startPolling();
+  let gotAny = false;
   es = new EventSource('/api/events?token=' + encodeURIComponent(token));
-  es.addEventListener('static', (e) => { STATIC = JSON.parse(e.data); });
-  es.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.reset) { logLines = []; logTotal = 0; logShown = 0; if (cache.logEl) cache.logEl.innerHTML = ''; }
-    if (m.log) { logLines.push(...m.log); logTotal += m.log.length; if (logLines.length > 300) logLines.splice(0, logLines.length - 300); }
-    if (m.v) { S = m.v; S._recv = performance.now(); }
-    if (S) schedule();
-  };
-  es.addEventListener('invalid', () => { es.close(); es = null; token = null; localStorage.removeItem('holdfast_token'); S = null; render(); });
+  const fallback = setTimeout(() => { if (!gotAny && es) { console.warn('No live updates over SSE; switching to polling.'); es.close(); es = null; usePoll = true; startPolling(); } }, 4000);
+  es.addEventListener('static', (e) => { gotAny = true; clearTimeout(fallback); onServer('static', JSON.parse(e.data)); });
+  es.onmessage = (e) => { gotAny = true; onServer('message', JSON.parse(e.data)); };
+  es.addEventListener('invalid', () => onServer('invalid'));
+}
+let usePoll = false, pollId = null;
+async function startPolling() {
+  const myToken = token, id = pollId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  while (token === myToken && pollId === id) {
+    try {
+      const r = await fetch(`/api/poll?token=${encodeURIComponent(myToken)}&cid=${id}`, { cache: 'no-store' });
+      const msgs = await r.json();
+      for (const m of msgs) onServer(m.e, m.d);
+    } catch { await new Promise((ok) => setTimeout(ok, 1500)); }
+  }
+}
+function onServer(event, data) {
+  if (event === 'static') { STATIC = data; return; }
+  if (event === 'invalid') { if (es) es.close(); es = null; pollId = null; token = null; localStorage.removeItem('holdfast_token'); S = null; render(); return; }
+  if (event !== 'message') return;
+  const m = data;
+  if (m.reset) { logLines = []; logTotal = 0; logShown = 0; if (cache.logEl) cache.logEl.innerHTML = ''; }
+  if (m.log) { logLines.push(...m.log); logTotal += m.log.length; if (logLines.length > 300) logLines.splice(0, logLines.length - 300); }
+  if (m.v) { S = m.v; S._recv = performance.now(); }
+  if (S) schedule();
 }
 async function join() {
   const name = (document.getElementById('name') || {}).value || '';
