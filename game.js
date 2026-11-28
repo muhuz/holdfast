@@ -59,7 +59,7 @@ class Game {
     this.players = [];
     this.hostId = null;
     this.state = 'lobby';
-    this.options = { undo: false, sets: ['base'], platColony: 'auto', timer: { on: true, turnSec: 60, bankMin: 15 }, readMin: 5 };
+    this.options = { undo: true, sets: ['base'], platColony: 'auto', timer: { on: true, turnSec: 60, bankMin: 15 }, readMin: 5 };
     this.kingdom = randomKingdom(this.options.sets);
     this.extras = [];
     this.listeners = new Set();
@@ -707,7 +707,12 @@ class Game {
 
   async act(p, a) {
     if (a.type === 'pause') { if (p.id === this.hostId && this.state === 'playing') this.setPaused(!!a.on, p); return; }
-    if (this.paused && this.state === 'playing' && !['kick', 'abort'].includes(a.type)) return; // paused: nothing else happens
+    if (this.paused && this.state === 'playing' && !['kick', 'abort', 'makeHost'].includes(a.type)) return; // paused: nothing else happens
+    if (a.type === 'makeHost') { // hand every host power to another human player
+      const q = this.players.find((x) => x.id === a.id);
+      if (p.id === this.hostId && q && q !== p && !q.bot) { this.hostId = q.id; this.log(`👑 ${p.name} made ${q.name} the host.`); this.changed(); }
+      return;
+    }
     if (a.type === 'respond') return this.respond(p, a.id, a.value);
     if (a.type === 'cancel') return this.cancelPlay(p);
     if (a.type === 'kick') { if (p.id === this.hostId && a.id !== p.id) { this.kick(a.id); if (this.ready) this.setReady(p, this.ready.ids.includes(p.id)); } return; }

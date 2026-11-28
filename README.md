@@ -1,5 +1,7 @@
 # Holdfast: a LAN deck-building game
 
+![Holdfast: a game in progress with Seaside cards, two bots, the turn timer and the live log](docs/screenshot.png)
+
 Holdfast is a deck-building card game for 2 to 6 players. It uses Dominion-style rules with its own cards. One computer runs the server, and everyone else plays in a web browser on the same Wi-Fi or network. Phones work too.
 
 ## Setup (one time, on the host computer)
@@ -203,6 +205,10 @@ Press **⬇ Save** on the Log panel, on the full-screen log on phones, or on the
 ## If the page stays blank (tunnels and proxies)
 
 Live updates normally use a streaming connection (Server-Sent Events). Some tunnels and proxies hold streamed responses back, so a player who joins through them would see only the background. When no update arrives within 4 seconds, the page switches to **long-polling** on its own, which works through any proxy. You'll see "No live updates over SSE; switching to polling" in the browser console. Nothing needs configuring.
+
+## Passing the host role
+
+The host can press **👑** next to another human player (in the lobby, or in the Players panel during a game) to make them the host. Every host power moves to that player at once: settings, bots, Start, Pause and Resume, Abort, and removing players. It works even while the game is paused, and the log notes the handover. The current host shows a 👑 next to their name. Bots can't be host. The server itself keeps running on whichever computer started it.
 
 ## Removing players
 

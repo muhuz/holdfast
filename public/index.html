@@ -398,7 +398,7 @@ function renderLobby() {
   const host = S.hostId === S.you;
   const ks = new Set(S.kingdom);
   set('lobbyTop', `<h1>Holdfast</h1><h3>Players (${S.players.length}/6)</h3>
-    ${S.players.map((p) => `<div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}${esc(p.name)}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ''}${p.id === S.you ? ' <span class="muted">(you)</span>' : ''}${p.bot ? ` <span class="muted">— bot</span>` : ''}${host && p.id !== S.you ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" data-name="${esc(p.name)}" title="Remove ${esc(p.name)}">✕</button>` : ''}</div>`).join('')}
+    ${S.players.map((p) => `<div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}${esc(p.name)}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ''}${p.id === S.you ? ' <span class="muted">(you)</span>' : ''}${p.bot ? ` <span class="muted">— bot</span>` : ''}${host && p.id !== S.you && !p.bot ? ` <button class="alt mini" data-act="makeHost" data-id="${p.id}" title="Make ${esc(p.name)} the host">👑</button>` : ''}${host && p.id !== S.you ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" data-name="${esc(p.name)}" title="Remove ${esc(p.name)}">✕</button>` : ''}</div>`).join('')}
     ${host && S.players.length < 6 ? `<div class="row" style="margin-top:6px"><button class="alt" data-act="addBot">🤖 Add bot</button><span class="muted" style="font-size:12px">One bot, picked secretly at random, plays the best strategy the library knows for this kingdom; the others explore. Revealed when the game ends.</span></div>` : ''}
     ${inviteHTML()}
     <div class="row">${host ? `<button data-act="start" ${S.kingdom.length ? '' : 'disabled'}>Start game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
@@ -531,7 +531,7 @@ function renderGame() {
 
   // desktop sidebar
   set('players', S.players.map((p) => `<div class="player ${p.id === S.currentId ? 'cur' : ''}">
-      <div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}<b>${esc(p.name)}</b>${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP${clockSpan(p)}${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}</div>
+      <div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}<b>${esc(p.name)}</b>${p.id === S.hostId ? ' <span title="Host">👑</span>' : ''}${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP${clockSpan(p)}${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="makeHost" data-id="${p.id}" title="Make ${esc(p.name)} the host">👑</button>` : ''}${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}</div>
       <div class="muted">Hand ${p.handCount} · Deck ${p.deckCount} · Discard ${p.discardCount}${p.vpTokens ? ` · ${p.vpTokens} VP tokens` : ''}${p.debt ? ` · <span style="color:#ff9a8a">${p.debt} debt</span>` : ''}${p.tavern.length ? `<br>Tavern: ${esc(p.tavern.join(', '))}` : ''}${p.islandMat && p.islandMat.length ? `<br>Atoll mat: ${esc(p.islandMat.join(', '))}` : ''}${p.nativeCount ? `<br>Reef Hamlet mat: ${p.nativeCount} card(s)` : ''}${p.waitingInPlay.length ? `<br>In play: ${esc(p.waitingInPlay.join(', '))}` : ''}${statusBits(p) ? `<br>${statusBits(p).slice(3)}` : ''}${p.waiting ? ' · <i>deciding…</i>' : ''}</div></div>`).join(''));
   appendLog();
 
@@ -610,7 +610,7 @@ function renderSheet(pr, free) {
     narrow = false;
     body = `<div class="row between"><h3 style="margin:0">Game log</h3><span><button class="alt" data-act="saveLog">⬇ Save</button> <button class="alt" data-act="closeSheet">✕ Close</button></span></div><div class="log" id="sheetLog" style="margin-top:8px">${logLines.slice(-300).map(logRow).join('')}</div>`;
   } else if (sheet.kind === 'players') {
-    body = `<h3>Players</h3>${S.players.map((p) => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="dot ${p.connected ? '' : 'off'}"></span><b>${esc(p.name)}</b>${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP
+    body = `<h3>Players</h3>${S.players.map((p) => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="dot ${p.connected ? '' : 'off'}"></span><b>${esc(p.name)}</b>${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="makeHost" data-id="${p.id}" title="Make ${esc(p.name)} the host">👑</button>` : ''}${S.hostId === S.you && !p.bot && p.id !== S.you && S.state === 'playing' ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" title="Remove ${esc(p.name)} (a bot takes their seat)">✕</button>` : ''}${p.id === S.you ? ' (you)' : ''} — ${p.vp} VP
       <div class="muted">Hand ${p.handCount} · Deck ${p.deckCount} · Discard ${p.discardCount}${p.vpTokens ? ` · ${p.vpTokens} VP tokens` : ''}${p.debt ? ` · <span style="color:#ff9a8a">${p.debt} debt</span>` : ''}${p.tavern.length ? `<br>Tavern: ${esc(p.tavern.join(', '))}` : ''}${p.islandMat && p.islandMat.length ? `<br>Atoll mat: ${esc(p.islandMat.join(', '))}` : ''}${p.nativeCount ? `<br>Reef Hamlet mat: ${p.nativeCount} card(s)` : ''}${p.waitingInPlay.length ? `<br>In play: ${esc(p.waitingInPlay.join(', '))}` : ''}${statusBits(p) ? `<br>${statusBits(p).slice(3)}` : ''}</div></div>`).join('')}
       <div class="actions"><button class="alt" data-act="closeSheet">Close</button></div>`;
   }
@@ -785,6 +785,11 @@ document.addEventListener('click', (e) => {
     case 'no': return send({ type: 'respond', id: pr.id, value: false });
     case 'playAll': case 'endActions': case 'endTurn': case 'newGame': case 'addBot': return send({ type: a });
     case 'removeBot': return send({ type: 'removeBot', id: t.dataset.id });
+    case 'makeHost': {
+      const p = S.players.find((q) => q.id === t.dataset.id);
+      if (p && confirm(`Make ${p.name} the host? They'll control the game settings, Start, Pause, Abort and removing players, and you won't anymore.`)) send({ type: 'makeHost', id: p.id });
+      return;
+    }
     case 'saveLog': { // the server sends the whole log as a .txt download
       e.preventDefault();
       const a = document.createElement('a');
