@@ -1,13 +1,16 @@
 'use strict';
-// Registers every card set. To add a set, create a file like riches.js and list it here.
+// Registers every card set. To add a set, create a file like heartland.js and list it here.
 const lib = require('./lib');
 
 const SETS = [
-  { id: 'base', name: 'Base', desc: 'The core game.', cards: require('./base') },
-  { id: 'prosperity', name: 'Prosperity (2nd ed.)', desc: 'Every Prosperity 2nd-edition card, renamed: Platinum and Colony, VP tokens, Treasures with abilities and cost reducers.', cards: require('./prosperity') },
-  { id: 'seaside', name: 'Seaside (2nd ed.)', desc: 'Every Seaside 2nd-edition card, renamed: Duration cards that work on your next turn, the Reef Hamlet and Atoll mats, and an extra-turn card.', cards: require('./seaside') },
-  { id: 'adventures', name: 'Adventures', desc: 'Every Adventures card, renamed: Travellers that upgrade, Duration and Reserve cards (Tavern mat), 20 Events, and tokens you place on Supply piles.', cards: require('./adventures') },
+  { id: 'heartland', name: 'Heartland', desc: 'The core set.', cards: require('./heartland') },
+  { id: 'gilded', name: 'Gilded Halls', desc: 'Wealth and big money: Platinum and Colony, VP tokens, Treasures with abilities and cost reducers.', cards: require('./gilded') },
+  { id: 'tidewater', name: 'Tidewater', desc: 'Life at sea: Duration cards that work on your next turn, the Reef Hamlet and Atoll mats, and an extra-turn card.', cards: require('./tidewater') },
+  { id: 'farroads', name: 'Far Roads', desc: 'Journeys and quests: Travellers that upgrade, Duration and Reserve cards (Tavern mat), 20 Events, and tokens you place on Supply piles.', cards: require('./farroads') },
 ];
+// Older set ids (saved strategy libraries, scripts, --sets flags) still work and map to the current ones.
+const SET_ALIASES = { base: 'heartland', prosperity: 'gilded', seaside: 'tidewater', adventures: 'farroads' };
+const normSets = (ids) => [...new Set((ids || []).map((id) => SET_ALIASES[String(id).trim()] || String(id).trim()).filter(Boolean))];
 
 for (const s of SETS) {
   for (const [name, def] of Object.entries(s.cards)) {
@@ -28,4 +31,4 @@ const SET_INFO = SETS.map((s) => ({
   basics: Object.keys(s.cards).filter((n) => s.cards[n].basic),
 }));
 
-module.exports = { CARDS: lib.CARDS, isType: lib.isType, SETS: SET_INFO, isKingdom, isExtra, byCost };
+module.exports = { CARDS: lib.CARDS, isType: lib.isType, SETS: SET_INFO, isKingdom, isExtra, byCost, normSets, SET_ALIASES };

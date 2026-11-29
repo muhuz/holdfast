@@ -414,8 +414,8 @@ function renderLobby() {
   const groups = STATIC.sets.filter((st) => on.has(st.id)).map((st) => `<h3 style="margin-top:12px">${esc(st.name)}</h3>
       <div class="cards lobby-grid">${st.kingdom.map((k) => card(k, { cls: ks.has(k) ? '' : 'off', attrs: host ? `data-act="toggleK" data-n="${esc(k)}"` : '' })).join('')}</div>
       ${st.extras.length ? `<h3 style="margin-top:10px">${esc(st.name)} Events &amp; Landmarks</h3><div class="cards lobby-grid extras-grid">${st.extras.map((k) => card(k, { cls: xs.has(k) ? '' : 'off', attrs: host ? `data-act="toggleX" data-n="${esc(k)}"` : '' })).join('')}</div>` : ''}`).join('');
-  const pcLabels = { auto: 'Auto (official rule: if a random kingdom card is from Prosperity)', always: 'Always', never: 'Never' };
-  const pcHTML = on.has('prosperity') ? `<div style="margin-top:10px"><b>Platinum &amp; Colony:</b> ${host
+  const pcLabels = { auto: 'Auto (if a random kingdom card is from Gilded Halls)', always: 'Always', never: 'Never' };
+  const pcHTML = on.has('gilded') ? `<div style="margin-top:10px"><b>Platinum &amp; Colony:</b> ${host
       ? `<select data-act="noop" id="pcSel">${Object.entries(pcLabels).map(([k, v]) => `<option value="${k}" ${S.options.platColony === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`
       : esc(pcLabels[S.options.platColony])}</div>` : '';
   set('lobbyK', `<h3>Card sets</h3><p class="muted" style="margin:2px 0">${host ? 'Choose which sets to draw kingdom cards from.' : 'The host picks the sets.'}</p><div class="sets">${setsHTML}</div>${pcHTML}
@@ -432,7 +432,7 @@ const GAME_SKELETON = `
   <div class="layout">
     <main>
       <section class="panel zone"><h3>Kingdom</h3><div id="kingdom" class="cards supply-grid"></div>
-        <h3 style="margin-top:12px">Base</h3><div id="base" class="cards base-grid"></div><div id="extrasWrap"></div><div id="travWrap"></div><div id="lingerWrap"></div><div id="trash" class="muted" style="margin-top:6px"></div></section>
+        <h3 style="margin-top:12px">Basics</h3><div id="base" class="cards base-grid"></div><div id="extrasWrap"></div><div id="travWrap"></div><div id="lingerWrap"></div><div id="trash" class="muted" style="margin-top:6px"></div></section>
       <section class="panel zone"><h3 id="playTitle"></h3><div id="inplay" class="cards" style="min-height:26px;gap:5px"></div></section>
       <section id="tray" class="panel zone tray"><div class="row between"><h3 id="handTitle"></h3><div id="buttons" class="row"></div></div><div id="hand" class="cards hand-cards"></div></section>
     </main>
@@ -542,7 +542,7 @@ function renderGame() {
 function statusBits(p) {
   if (!p || !p.tokens) return '';
   const out = [];
-  if (S.options.sets.includes('adventures')) out.push(`Journey ${p.journeyUp ? 'up' : 'down'}`);
+  if (S.options.sets.includes('farroads')) out.push(`Journey ${p.journeyUp ? 'up' : 'down'}`);
   if (p.minusCard) out.push('−1 Card token on deck');
   if (p.minusCoin) out.push('has −$1 token');
   if (p.inherited) out.push(`Estates play ${esc(p.inherited)}`);
@@ -641,19 +641,19 @@ function rulesHTML() {
   <li><b>Victory</b> (green): worth VP at the end, but useless in your hand. Estate 1, Duchy 3, Province 6.</li>
   <li><b>Curse</b> (purple): −1 VP. Attacks give these to your opponents.</li>
   <li><b>Action</b>: effects you play on your turn. <b>Attacks</b> (red border) hurt other players. <b>Reactions</b> (blue) like Palisade can block an attack if you reveal them from your hand.</li></ul>
-  <h2>Prosperity rules</h2>
-  <ul><li><b>Platinum</b> ($9, worth $5) and <b>Colony</b> ($11, 10 VP) join the supply when Prosperity is used (see the lobby setting). The game also ends when the Colony pile runs out.</li>
+  <h2>Gilded Halls rules</h2>
+  <ul><li><b>Platinum</b> ($9, worth $5) and <b>Colony</b> ($11, 10 VP) join the supply when Gilded Halls is used (see the lobby setting). The game also ends when the Colony pile runs out.</li>
   <li><b>VP tokens</b> are victory points you collect during the game; they're added to your score.</li>
   <li>Once you buy something, you can't play more Treasures that turn.</li>
   <li>Some cards change costs during your turn (Stone Pit, Hawker). The supply shows the current price in green.</li>
   <li>With Quack in the game, Curses are also Treasures worth $1.</li></ul>
-  <h2>Seaside rules</h2>
-  <ul><li>Most Seaside cards are <b>Durations</b> (orange): they do something now and again at the start of your next turn, and stay in play until then.</li>
+  <h2>Tidewater rules</h2>
+  <ul><li>Most Tidewater cards are <b>Durations</b> (orange): they do something now and again at the start of your next turn, and stay in play until then.</li>
   <li><b>Reef Hamlet mat:</b> cards you put there are face down; only you can see them. They count toward your score at the end.</li>
   <li><b>Atoll mat:</b> Atoll and the card set aside with it stay there, face up, until the end of the game, where they count for scoring.</li>
   <li><b>Far Station</b> gives you an extra turn (with only a 3-card hand), but not from an extra turn, and extra turns don't count for the tiebreak.</li>
   <li><b>Signal Fire</b> protects you from Attacks until your next turn. <b>Buccaneer</b> can be played from your hand whenever anyone gains a Treasure.</li></ul>
-  <h2>Adventures rules</h2>
+  <h2>Far Roads rules</h2>
   <ul><li><b>Events</b> are bought like cards (they use a Buy) but give a one-time effect instead of a card. Some can only be bought once per turn.</li>
   <li><b>Duration</b> cards (orange) do something now and at the start of your next turn; they stay in play until then. Retainer and Legend stay in play for the rest of the game.</li>
   <li><b>Reserve</b> cards go on your Tavern mat after you play them. Later you can <b>call</b> them when their condition comes up; the game will ask you.</li>

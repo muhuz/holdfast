@@ -521,7 +521,7 @@ ART['Highwayman'] = highwayman()
 ART['Master Craftsman'] = craftsman()
 
 
-# ================= Prosperity pack =================
+# ================= Gilded Halls =================
 def p_hammerstone():
     g = blank()
     for y in range(11, 15):
@@ -764,7 +764,7 @@ ART['Beacon Tower'] = p_beacon()
 ART['Mill Village'] = p_mill()
 
 
-# ================= Adventures pack =================
+# ================= Far Roads =================
 def person(body='l', hat=None, hat2=None, face='t', extra=None):
     g = blank()
     disc(g, 7.5, 5, 3.1, face)
@@ -1220,7 +1220,7 @@ ART['Bequest'] = recolor(tax(), {'r': 'y', 'R': 'Y'})
 ART['Trailblazing'] = footprints()
 
 
-# ======================= Seaside =======================
+# ======================= Tidewater =======================
 def waves(g, y=14, c='l', hi='m'):
     rect(g, 0, y, 15, 15, c)
     for x in range(0, 16, 4):

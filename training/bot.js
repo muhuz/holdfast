@@ -48,7 +48,7 @@ class Bot {
   }
   actionScore(g, p, c, hand) {
     if (isThrone(c)) return hand.some((h) => h !== c && g.isAction(p, h) && !isThrone(h)) ? 260 : -1;
-    // Seaside specials: Torn Map only with a pair; Atoll only to bank a weak card; Strategist last (it discards your hand).
+    // Tidewater specials: Torn Map only with a pair; Atoll only to bank a weak card; Strategist last (it discards your hand).
     if (c === 'Torn Map') return hand.filter((h) => h === 'Torn Map').length >= 2 ? 400 : -1;
     if (c === 'Atoll') return hand.some((h, i) => h !== 'Atoll' && (isJunk(h) || h === 'Copper')) ? 60 : -1;
     if (c === 'Strategist') return 50;

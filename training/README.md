@@ -5,11 +5,11 @@ This folder trains a Dominion bot the way Matthew Fisher's **Provincial** AI doe
 ## Run it
 
 ```
-node training/train.js                         # random kingdom (Base + Prosperity + Adventures)
+node training/train.js                         # random kingdom (Heartland + Gilded Halls + Far Roads)
 node training/train.js --seed 42               # the same random kingdom every time
 node training/train.js --workers 8             # use 8 CPU cores (default: all cores)
 node training/train.js --kingdom "Quack,Boomtown,Mob,Hawker,Squire,Escort,Satchel,Hexer,Forge,Study" --extras "Pyre"
-node training/train.js --sets prosperity,adventures
+node training/train.js --sets gilded,farroads
 ```
 
 Each run prints progress per generation and saves:

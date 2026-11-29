@@ -3,7 +3,7 @@
 //
 //   node training/batch.js --count 50              # 50 random kingdoms (full settings)
 //   node training/batch.js --count 200 --quick     # faster, slightly noisier runs
-//   node training/batch.js --count 20 --workers 8 --sets prosperity,adventures
+//   node training/batch.js --count 20 --workers 8 --sets gilded,farroads
 //
 // Any other flags are passed through to train.js. Safe to stop with Ctrl+C: finished kingdoms are already saved.
 const { spawnSync } = require('child_process');

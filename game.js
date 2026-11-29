@@ -2,7 +2,7 @@
 // Holdfast — deck-building game engine (Dominion-style rules).
 // Card definitions live in cards/; this file runs turns, prompts, scoring and expansion mechanics.
 const crypto = require('crypto');
-const { CARDS, isType, SETS, isKingdom, isExtra, byCost } = require('./cards');
+const { CARDS, isType, SETS, isKingdom, isExtra, byCost, normSets } = require('./cards');
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -59,7 +59,7 @@ class Game {
     this.players = [];
     this.hostId = null;
     this.state = 'lobby';
-    this.options = { undo: true, sets: ['base'], platColony: 'auto', timer: { on: true, turnSec: 60, bankMin: 15 }, readMin: 5 };
+    this.options = { undo: true, sets: ['heartland'], platColony: 'auto', timer: { on: true, turnSec: 60, bankMin: 15 }, readMin: 5 };
     this.kingdom = randomKingdom(this.options.sets);
     this.extras = [];
     this.listeners = new Set();
@@ -103,7 +103,7 @@ class Game {
       tokens: { card: null, action: null, buy: null, coin: null, cost: null, trash: null },
       minusCard: false, minusCoin: false, journeyUp: true, inherited: null, permanent: [], setAside: [],
       lastTurnGains: 0, inheritanceUsed: false, calledOffTurn: [],
-      nativeMat: [], islandMat: [], lastGained: [], extraTurns: 0, // Seaside mats; cards gained on your last turn
+      nativeMat: [], islandMat: [], lastGained: [], extraTurns: 0, // Tidewater mats; cards gained on your last turn
     });
   }
   freshTurn() {
@@ -301,11 +301,11 @@ class Game {
       this.moveFromTavern(p, mimic);
       await this.gain(p, name);
     }
-    await this.seasideGainTriggers(p, name, where, here, takeBack);
+    await this.tidewaterGainTriggers(p, name, where, here, takeBack);
     return true;
   }
-  // Seaside reactions to a gain.
-  async seasideGainTriggers(p, name, where, here, takeBack) {
+  // Tidewater reactions to a gain.
+  async tidewaterGainTriggers(p, name, where, here, takeBack) {
     // Deckhand (Sailor): once per Deckhand this turn, you may play a Duration card you gain.
     if (where && p === this.cur && p.turn.sailor > 0 && isType(name, 'duration') && here() &&
         await this.askYesNo(p, `Deckhand: play the ${name} you just gained?`)) {
@@ -571,7 +571,7 @@ class Game {
 
   // ---- game flow ----
   async startGame() {
-    const sets = this.options.sets;
+    const sets = this.options.sets = normSets(this.options.sets);
     let kingdom = [...new Set(this.kingdom.filter((k) => KINGDOM.includes(k) && sets.includes(setOf(k))))];
     if (!kingdom.length) kingdom = randomKingdom(sets);
     const extras = [...new Set(this.extras.filter((k) => EXTRAS.includes(k) && sets.includes(setOf(k))))];
@@ -583,7 +583,7 @@ class Game {
     const prov = n <= 2 ? 8 : n <= 4 ? 12 : n === 5 ? 15 : 18;
     this.supply = { Copper: 60 - 7 * n, Silver: 40, Gold: 30, Estate: vc, Duchy: vc, Province: prov, Curse: Math.max(10, 10 * (n - 1)) };
     const pc = this.options.platColony;
-    const usePC = pc === 'always' || (pc === 'auto' && setOf(this.kingdom[this.rand(this.kingdom.length)]) === 'prosperity');
+    const usePC = pc === 'always' || (pc === 'auto' && setOf(this.kingdom[this.rand(this.kingdom.length)]) === 'gilded');
     if (usePC) { this.supply.Platinum = 12; this.supply.Colony = vc; }
     // With Quack (Charlatan) in the game, Curses are also Treasures worth $1.
     this.curseTreasure = this.kingdom.includes('Quack');
@@ -739,7 +739,8 @@ class Game {
         }
         if (['auto', 'always', 'never'].includes(a.options.platColony)) this.options.platColony = a.options.platColony;
         if (Array.isArray(a.options.sets)) {
-          const sets = SETS.map((s) => s.id).filter((id) => a.options.sets.includes(id));
+          const want = normSets(a.options.sets);
+          const sets = SETS.map((s) => s.id).filter((id) => want.includes(id));
           if (sets.length) {
             const added = sets.filter((s) => !this.options.sets.includes(s));
             this.options.sets = sets;
@@ -1042,4 +1043,4 @@ class Game {
   }
 }
 
-module.exports = { Game, CARDS, CARD_INFO, KINGDOM, EXTRAS, SETS, isType };
+module.exports = { Game, CARDS, CARD_INFO, KINGDOM, EXTRAS, SETS, isType, normSets };

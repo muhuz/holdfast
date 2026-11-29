@@ -1,11 +1,11 @@
 'use strict';
 // Plays genome A against genome B on a fixed kingdom, seats swapped on the same seeds (common random numbers).
-const { Game } = require('../game');
+const { Game, normSets } = require('../game');
 const { Bot, playGame } = require('./bot');
 
 async function playOne(setup, genomes, seed) {
   const g = new Game({ training: true, seed });
-  g.options.sets = setup.sets; g.options.platColony = setup.platColony;
+  g.options.sets = normSets(setup.sets); g.options.platColony = setup.platColony;
   g.kingdom = [...setup.kingdom]; g.extras = [...(setup.extras || [])];
   const ps = genomes.map((_, i) => g.addPlayer('P' + i));
   ps.forEach((p, i) => { p.policy = new Bot(genomes[i]); });

@@ -1,6 +1,6 @@
 # Holdfast: a LAN deck-building game
 
-![Holdfast: a game in progress with Seaside cards, two bots, the turn timer and the live log](docs/screenshot.png)
+![Holdfast: a game in progress with Tidewater cards, two bots, the turn timer and the live log](docs/screenshot.png)
 
 Holdfast is a deck-building card game for 2 to 6 players. It uses Dominion-style rules with its own cards. One computer runs the server, and everyone else plays in a web browser on the same Wi-Fi or network. Phones work too.
 
@@ -42,16 +42,14 @@ Send that link to your friends. You can open it too. The link changes each time 
 
 In the lobby, the host chooses which card sets to use.
 
-- **Base:** the core game.
-- **Prosperity (2nd edition):** every Prosperity 2nd-edition card, with the same effects under Holdfast names. That includes Platinum and Colony (lobby setting: Auto uses the official random rule, or pick Always or Never), VP tokens, Treasures with abilities, cost reducers, and Curses that count as Treasures when Quack is in the game. You can't play Treasures after you buy something, as in the real rules.
+- **Heartland:** the core set.
+- **Gilded Halls:** wealth and big money. Platinum and Colony (lobby setting: Auto adds them when a random kingdom card is from Gilded Halls, or pick Always or Never), VP tokens, Treasures with abilities, cost reducers, and Curses that count as Treasures when Quack is in the game. You can't play Treasures after you buy something.
+- **Far Roads:** journeys and quests. Travellers that upgrade, Duration and Reserve (Tavern mat) cards, all 20 Events, tokens on Supply piles, and the Journey, −1 Card, −$1 and Estate tokens.
+- **Tidewater:** life at sea. Duration cards, the Reef Hamlet (Native Village) and Atoll (Island) mats, Far Station's extra turns, and Buccaneer, which can be played on other players' turns.
 
-- **Adventures:** every Adventures card and all 20 Events, with the same effects under Holdfast names. That includes Travellers that upgrade, Duration and Reserve (Tavern mat) cards, tokens on Supply piles, and the Journey, −1 Card, −$1 and Estate tokens.
+Set ids from earlier versions of Holdfast still work in `--sets` flags and saved training results; they map to the new names automatically.
 
-- **Seaside (2nd edition):** every Seaside 2nd-edition card, with the same effects under Holdfast names. That includes the Duration cards, the Reef Hamlet (Native Village) and Atoll (Island) mats, Far Station's extra turns, and Buccaneer, which can be played on other players' turns.
-
-Empires is coming next.
-
-### Card names (Prosperity)
+### Card names (Gilded Halls)
 
 | Dominion card | Holdfast name |
 |---|---|
@@ -83,7 +81,7 @@ Empires is coming next.
 | Watchtower | Beacon Tower |
 | Worker's Village | Mill Village |
 
-### Card names (Adventures)
+### Card names (Far Roads)
 
 | Dominion card | Holdfast name |
 |---|---|
@@ -146,7 +144,7 @@ Empires is coming next.
 | Warrior | Swordsman |
 | Wine Merchant | Vintner |
 
-### Card names (Seaside)
+### Card names (Tidewater)
 
 | Dominion card | Holdfast name |
 |---|---|

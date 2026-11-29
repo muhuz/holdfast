@@ -18,7 +18,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { CARDS, KINGDOM, EXTRAS, SETS } = require('../game');
+const { CARDS, KINGDOM, EXTRAS, SETS, normSets } = require('../game');
 const { BIG_MONEY, INF } = require('./bot');
 
 // ---------------- options ----------------
@@ -38,7 +38,7 @@ const OPT = {
   improveAt: Number(args.improve || 0.53),  // win rate needed to count as "still improving"
   checkPairs: Number(args.checkPairs || 300),
   workers: Number(args.workers || os.cpus().length),
-  sets: (args.sets || 'base,prosperity,adventures').split(','),
+  sets: normSets((args.sets || 'heartland,gilded,farroads').split(',')), // old ids (base, prosperity, …) still work
 };
 
 // Seeded RNG for the trainer itself.
@@ -55,8 +55,8 @@ function chooseKingdom() {
   const kingdom = args.kingdom ? String(args.kingdom).split(',').map((s) => s.trim()) : shuffled(pool).slice(0, 10);
   const xpool = EXTRAS.filter((k) => OPT.sets.includes(CARDS[k].set));
   const extras = args.extras != null ? String(args.extras).split(',').map((s) => s.trim()).filter(Boolean) : shuffled(xpool).slice(0, Math.min(2, xpool.length));
-  // Official Prosperity rule: Platinum & Colony if a random kingdom card is from Prosperity.
-  const platColony = args.platColony || (CARDS[pick(kingdom)].set === 'prosperity' ? 'always' : 'never');
+  // Platinum & Colony if a random kingdom card is from Gilded Halls.
+  const platColony = args.platColony || (CARDS[pick(kingdom)].set === 'gilded' ? 'always' : 'never');
   for (const k of [...kingdom, ...extras]) if (!CARDS[k]) throw new Error(`Unknown card: ${k}`);
   return { sets: OPT.sets, kingdom, extras, platColony };
 }
