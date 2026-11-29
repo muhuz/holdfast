@@ -27,7 +27,7 @@ const KINGDOM = Object.keys(CARDS).filter(isKingdom).sort(byCost);
 const EXTRAS = Object.keys(CARDS).filter(isExtra).sort(byCost);
 const CARD_INFO = Object.fromEntries(Object.entries(CARDS).map(([n, d]) => [n, {
   cost: d.cost, debt: d.debt || 0, types: d.types, text: d.text, set: d.set, kind: d.kind || null, like: d.like || null,
-  upgrade: d.upgrade || null, nonSupply: !!d.nonSupply,
+  upgrade: d.upgrade || null, nonSupply: !!d.nonSupply, pile: d.pile || null, pileOf: d.pileOf || null,
 }]));
 const CURSE_TYPES = [...CARDS.Curse.types];
 const TOKEN_NAMES = { card: '+1 Card', action: '+1 Action', buy: '+1 Buy', coin: '+$1', cost: '−$2 cost', trash: 'Trashing' };
@@ -46,7 +46,7 @@ function randomExtras(sets) {
 // Per-player state that undo/take-back snapshots must capture.
 const PLAYER_KEYS = ['deck', 'hand', 'discard', 'inPlay', 'actions', 'buys', 'coins', 'vpTokens', 'debt', 'tavern', 'nextTurn',
   'pendingNext', 'extraDraw', 'stash', 'turn', 'tokens', 'minusCard', 'minusCoin', 'journeyUp', 'inherited', 'permanent',
-  'setAside', 'lastTurnGains', 'inheritanceUsed', 'calledOffTurn', 'nativeMat', 'islandMat', 'lastGained', 'extraTurns'];
+  'setAside', 'lastTurnGains', 'inheritanceUsed', 'calledOffTurn', 'nativeMat', 'islandMat', 'lastGained', 'extraTurns', 'archive'];
 
 const BOT_NAMES = ['Ada', 'Grace', 'Alan', 'Edsger', 'Barbara', 'Donald', 'Margaret', 'Ken'];
 
@@ -81,6 +81,15 @@ class Game {
     this.trash = [];
     this.lingering = [];
     this.setAsideFromSupply = [];
+    // Iron Crown: split piles / the Forts pile (head card → its cards, top first), VP and debt tokens on piles and Landmarks.
+    this.groups = {};
+    this.groupOf = {};
+    this.pileVP = {};
+    this.pileDebt = {};
+    this.landmarkVP = {};
+    this.monolith = null;
+    this.highPass = null;
+    this.trashQ = [];
     this.current = 0;
     this.phase = null;
     this.busy = false;
@@ -104,11 +113,13 @@ class Game {
       minusCard: false, minusCoin: false, journeyUp: true, inherited: null, permanent: [], setAside: [],
       lastTurnGains: 0, inheritanceUsed: false, calledOffTurn: [],
       nativeMat: [], islandMat: [], lastGained: [], extraTurns: 0, // Tidewater mats; cards gained on your last turn
+      archive: [], // Record Room (Archive): groups of cards set aside for your next turns
     });
   }
   freshTurn() {
     return { quarry: 0, collection: 0, hoard: 0, tiara: 0, fair: 0, named: [], bought: false, gains: 0, cardBuys: 0, events: {}, mission: false, noBuy: false,
-      gained: [], sailor: 0, outpostPlayed: false, outpost: false, victoryInBuy: false, corsairDone: false };
+      gained: [], sailor: 0, outpostPlayed: false, outpost: false, victoryInBuy: false, corsairDone: false,
+      bivouac: 0, trinket: 0, doubled: false, enchanted: false, endow: false }; // Iron Crown
   }
 
   // ---- randomness ----
@@ -122,7 +133,58 @@ class Game {
   defOf(p, name) { return name === 'Estate' && p && p.inherited ? CARDS[p.inherited] : CARDS[name]; }
   isAction(p, name) { return isType(name, 'action') || (name === 'Estate' && !!p.inherited && p === this.cur); }
   typeOf(p, name, t) { return this.defOf(p, name).types.includes(t) || isType(name, t); }
-  actionPiles() { return Object.keys(this.supply).filter((n) => isType(n, 'action') && !this.nonSupply.includes(n)); }
+  actionPiles() { return this.supplyPiles().filter((n) => isType(n, 'action')); }
+
+  // ---- Supply piles (Iron Crown split piles and the Forts pile hold several cards under one head card) ----
+  head(name) { return this.groupOf[name] || name; }
+  // Every Supply pile, by its head card.
+  supplyPiles() { return Object.keys(this.supply).filter((n) => !this.nonSupply.includes(n) && this.head(n) === n); }
+  pileEmpty(h) { return (this.groups[h] || [h]).every((n) => !(this.supply[n] > 0)); }
+  // The card you can take from a pile right now (top first), or null if it's empty.
+  topOf(h) { return (this.groups[h] || [h]).find((n) => this.supply[n] > 0) || null; }
+  // Only the top card of a split pile can be bought or gained.
+  accessible(name) { return this.supply[name] > 0 && this.topOf(this.head(name)) === name; }
+  // "Costs more": at least as much in both $ and debt, and more in one of them.
+  costsMore(a, b) {
+    const ca = this.costOf(a), cb = this.costOf(b), da = CARDS[a].debt || 0, db = CARDS[b].debt || 0;
+    return ca >= cb && da >= db && (ca > cb || da > db);
+  }
+  landmarks() { return this.extras.filter((e) => CARDS[e].kind === 'landmark'); }
+  async landmarkHook(hook, ...args) { for (const l of this.landmarks()) if (CARDS[l][hook]) await CARDS[l][hook](this, ...args); }
+  addPileVP(h, n) { this.pileVP[h] = (this.pileVP[h] || 0) + n; }
+  takePileVP(p, h) {
+    const n = this.pileVP[h] || 0;
+    if (!n) return 0;
+    this.pileVP[h] = 0; this.addVP(p, n);
+    this.log(`${p.name} takes ${n} VP from the ${h} pile.`);
+    return n;
+  }
+  takeLandmarkVP(p, lm, max = Infinity) {
+    const n = Math.min(max, this.landmarkVP[lm] || 0);
+    if (!n) return 0;
+    this.landmarkVP[lm] -= n; this.addVP(p, n);
+    this.log(`${p.name} takes ${n} VP from ${lm}.`);
+    return n;
+  }
+  // Every trash goes through here so "when you trash" effects (Rubble, Ruined Fort, Barrow) can fire. They are
+  // queued and resolved by flushTrash() once the current card or buy is done, since trashing itself is synchronous.
+  trashCards(p, names) {
+    this.trash.push(...names);
+    for (const n of names) if (CARDS[n].onTrash || this.landmarks().some((l) => CARDS[l].onAnyTrash)) this.trashQ.push({ p, name: n });
+  }
+  async flushTrash() {
+    while (this.trashQ.length) {
+      const { p, name } = this.trashQ.shift();
+      if (CARDS[name].onTrash) await CARDS[name].onTrash(this, p);
+      await this.landmarkHook('onAnyTrash', p, name);
+    }
+  }
+  // Moving from the Action phase to the Buy phase (Amphitheater triggers here).
+  async enterBuy(p) {
+    if (this.phase === 'buy') return;
+    this.phase = 'buy';
+    await this.landmarkHook('onEnterBuy', p);
+  }
 
   // Current cost of a card, after reductions (Stone Pit, Hawker, Toll Ogre, −$2 token).
   costOf(name, p = this.cur, forBuy = false) {
@@ -132,11 +194,11 @@ class Game {
       if (isType(name, 'action')) c -= 2 * p.turn.quarry;
       if (name === 'Hawker' && (this.phase === 'buy' || forBuy)) c -= 2 * p.inPlay.filter((x) => isType(x, 'action')).length;
       c -= p.inPlay.filter((x) => x === 'Toll Ogre').length;
-      if (p.tokens.cost === name) c -= 2;
+      if (p.tokens.cost === this.head(name)) c -= 2;
     }
     return Math.max(0, c);
   }
-  emptyPiles() { return Object.keys(this.supply).filter((n) => this.supply[n] === 0 && !this.nonSupply.includes(n)).length; }
+  emptyPiles() { return this.supplyPiles().filter((h) => this.pileEmpty(h)).length; }
 
   changed() {
     if (this.training || this._pending) return;
@@ -260,8 +322,10 @@ class Game {
     return out;
   }
   async gain(p, name, to = 'discard', verb = 'gains') {
-    if (!(this.supply[name] > 0)) return false;
+    if (!this.accessible(name)) return false; // (only the top card of a split pile can be gained)
     this.supply[name]--;
+    const d = CARDS[name];
+    if (d.gainTo && to !== 'setAside') to = d.gainTo; // Country House (Villa) goes to your hand
     if (to === 'setAside') p.setAside.push([name]); // Harbor Chain (Blockade): set aside on its own
     else p[to].push(name);
     if (p === this.cur) {
@@ -269,9 +333,11 @@ class Game {
       if (this.phase === 'buy' && isType(name, 'victory')) p.turn.victoryInBuy = true; // for Pay Chest (Treasury)
     }
     this.log(`${p.name} ${verb} ${name}${to === 'deck' ? ' onto their deck' : to === 'hand' ? ' to their hand' : ''}.`);
-    const d = CARDS[name];
     if (d.onGain) await d.onGain(this, p);
     if (p === this.cur && p.turn.collection && isType(name, 'action')) this.addVP(p, p.turn.collection);
+    // Iron Crown: Gardener (Groundskeeper) in play, then Landmarks that care about gains.
+    if (p === this.cur) for (const c of [...p.inPlay]) if (CARDS[c].onGainInPlay) await CARDS[c].onGainInPlay(this, p, name);
+    await this.landmarkHook('onAnyGain', p, name);
     // Reactions to gaining: Beacon Tower (trash it / put on deck), then Diadem/Market Day (put on deck).
     let where = to;
     const here = () => (where === 'setAside' ? (p.setAside.at(-1) || [])[0] === name : p[where] && p[where].lastIndexOf(name) >= 0);
@@ -283,7 +349,7 @@ class Game {
       const i = await this.askChoice(p, `You gained ${name}. Reveal ${tower}?`, opts);
       if (i > 0) {
         takeBack();
-        if (i === 1) { this.trash.push(name); this.log(`${p.name} reveals ${tower} and trashes ${name}.`); where = null; }
+        if (i === 1) { this.trashCards(p, [name]); this.log(`${p.name} reveals ${tower} and trashes ${name}.`); where = null; }
         else { p.deck.push(name); where = 'deck'; this.log(`${p.name} reveals ${tower} and puts ${name} onto their deck.`); }
       }
     }
@@ -351,7 +417,7 @@ class Game {
     this.changed();
     return names;
   }
-  trashIdx(p, idxs, from = 'hand') { const n = this.removeIdx(p, idxs, from); this.trash.push(...n); return n; }
+  trashIdx(p, idxs, from = 'hand') { const n = this.removeIdx(p, idxs, from); this.trashCards(p, n); return n; }
   discardIdx(p, idxs) { const n = this.removeIdx(p, idxs); p.discard.push(...n); return n; }
   removeFromPlay(p, name) {
     const i = p.inPlay.lastIndexOf(name);
@@ -365,19 +431,31 @@ class Game {
     const d = this.defOf(p, name);
     // Tokens you've put on this card's Supply pile give their bonus first.
     if (name !== 'Estate') {
-      if (p.tokens.card === name) this.draw(p, 1);
-      if (p.tokens.action === name) p.actions++;
-      if (p.tokens.buy === name) p.buys++;
-      if (p.tokens.coin === name) this.coin(p, 1);
+      const h = this.head(name);
+      if (p.tokens.card === h) this.draw(p, 1);
+      if (p.tokens.action === h) p.actions++;
+      if (p.tokens.buy === h) p.buys++;
+      if (p.tokens.coin === h) this.coin(p, 1);
     }
     // Legend (Champion): +1 Action whenever you play an Action.
     if (d.types.includes('action') && p === this.cur) p.actions += p.permanent.filter((c) => c === 'Legend').length;
+    // Spellweaver (Enchantress): the first Action each other player plays on their turn just gives +1 Card +1 Action.
+    if (d.types.includes('action') && p === this.cur && !p.turn.enchanted) {
+      p.turn.enchanted = true;
+      const l = this.lingering.find((x) => x.kind === 'enchant' && x.owner !== p.id && x.targets.includes(p.id));
+      if (l) {
+        this.log(`${(this.players.find((q) => q.id === l.owner) || {}).name}'s Spellweaver: ${name} just gives ${p.name} +1 Card and +1 Action.`);
+        this.draw(p, 1); p.actions++;
+        return;
+      }
+    }
     const result = d.play ? await d.play(this, p) : undefined;
     if (d.types.includes('duration') && result !== 'discard') {
       if (d.permanent) p.permanent.push(name);
       else if (p === this.cur) p.pendingNext.push(name);
       else p.nextTurn.push(name); // played on someone else's turn: it works at the start of your next turn
     }
+    await this.flushTrash();
   }
   // A Reserve card goes to the Tavern mat once it has been played.
   afterPlayed(p, name) {
@@ -426,6 +504,7 @@ class Game {
     if (CARDS[name].types.includes('duration')) (p === this.cur ? p.pendingNext : p.nextTurn).push(name); // Sextant (Astrolabe)
     this.afterPlayed(p, name);
     this.corsairCheck(p, [name]);
+    await this.flushTrash();
   }
   // Privateer (Corsair): while another player's Privateer is active, you trash the first Silver or Gold you play each turn
   // (it still gives its $).
@@ -436,7 +515,7 @@ class Game {
     const l = this.lingering.find((x) => x.kind === 'corsair' && x.owner !== p.id && x.targets.includes(p.id));
     if (!l) return;
     p.turn.corsairDone = true;
-    if (this.removeFromPlay(p, c)) { this.trash.push(c); this.log(`${p.name} trashes the ${c} they played (Privateer).`); }
+    if (this.removeFromPlay(p, c)) { this.trashCards(p, [c]); this.log(`${p.name} trashes the ${c} they played (Privateer).`); }
   }
   async callReserve(p, name, info) {
     if (!this.moveFromTavern(p, name)) return;
@@ -518,7 +597,8 @@ class Game {
   askInPlay(p, opts) { return this.askHand(p, { ...opts, from: 'inPlay' }); }
   askSupply(p, { msg, maxCost = 99, exactCost = null, maxDebt = 0, filter, optional = false, includeEmpty = false }) {
     const gainer = this.cur;
-    const allowed = Object.keys(this.supply).filter((n) => !this.nonSupply.includes(n) && (includeEmpty || this.supply[n] > 0) &&
+    // Gaining: only the top card of each pile. Choosing a pile (includeEmpty): the pile's head card.
+    const allowed = Object.keys(this.supply).filter((n) => !this.nonSupply.includes(n) && (includeEmpty ? this.head(n) === n : this.accessible(n)) &&
       (exactCost === null ? this.costOf(n, gainer) <= maxCost : this.costOf(n, gainer) === exactCost && !CARDS[n].debt) &&
       (CARDS[n].debt || 0) <= maxDebt && (!filter || filter(n)));
     if (!allowed.length) return Promise.resolve(null);
@@ -589,7 +669,14 @@ class Game {
     this.curseTreasure = this.kingdom.includes('Quack');
     CARDS.Curse.types = this.curseTreasure ? [...CURSE_TYPES, 'treasure'] : [...CURSE_TYPES];
     CARDS.Curse.coin = this.curseTreasure ? 1 : 0;
-    for (const k of this.kingdom) this.supply[k] = isType(k, 'victory') ? vc : CARDS[k].pileSize || 10;
+    for (const k of this.kingdom) {
+      const d = CARDS[k];
+      if (d.pile) { // Iron Crown split piles and the Forts pile: several cards under one head, top first
+        const sizes = d.pileCounts(n);
+        this.groups[k] = [...d.pile];
+        for (const m of d.pile) { this.supply[m] = sizes[m]; this.groupOf[m] = k; }
+      } else this.supply[k] = isType(k, 'victory') ? vc : d.pileSize || 10;
+    }
     // Traveller upgrades live in their own (non-Supply) piles.
     for (const k of this.kingdom) {
       for (let u = CARDS[k].upgrade; u; u = CARDS[u].upgrade) {
@@ -607,6 +694,8 @@ class Game {
     this.log(`Game started. Turn order: ${this.players.map((p) => p.name).join(' → ')}.`);
     if (this.supply.Colony) this.log('Platinum and Colony are in this game.');
     if (this.curseTreasure) this.log('Quack is in this game: Curses are also Treasures worth $1.');
+    // Iron Crown setup: VP on Landmarks and piles, Levy's debt, Monolith's pile.
+    for (const e of [...this.extras, ...this.kingdom]) if (CARDS[e].setup) CARDS[e].setup(this);
     this.tainted = false;
     if (this.onStart) await this.onStart(this); // live games: give bot seats their strategies
     const readMs = this.training ? 0 : (this.options.readMin || 0) * 60000;
@@ -687,22 +776,25 @@ class Game {
       this.afterPlayed(p, name);
     }
     await this.reserveTrigger(p, 'start');
-    this.autoPhase();
+    await this.flushTrash();
+    await this.autoPhase();
   }
-  autoPhase() {
+  async autoPhase() {
     const p = this.cur;
-    if (this.phase === 'action' && (p.actions <= 0 || !p.hand.some((c) => this.isAction(p, c)))) this.phase = 'buy';
+    if (this.phase === 'action' && (p.actions <= 0 || !p.hand.some((c) => this.isAction(p, c)))) await this.enterBuy(p);
   }
 
   snapshot() {
     return structuredClone({
       players: this.players.map((q) => Object.fromEntries(PLAYER_KEYS.map((k) => [k, q[k]]))),
       supply: this.supply, trash: this.trash, phase: this.phase, lingering: this.lingering, setAsideFromSupply: this.setAsideFromSupply,
+      pileVP: this.pileVP, pileDebt: this.pileDebt, landmarkVP: this.landmarkVP, highPass: this.highPass,
     });
   }
   restore(s) {
     this.players.forEach((q, i) => Object.assign(q, s.players[i]));
     this.supply = s.supply; this.trash = s.trash; this.phase = s.phase; this.lingering = s.lingering; this.setAsideFromSupply = s.setAsideFromSupply;
+    this.pileVP = s.pileVP; this.pileDebt = s.pileDebt; this.landmarkVP = s.landmarkVP; this.highPass = s.highPass;
   }
 
   async act(p, a) {
@@ -781,8 +873,9 @@ class Game {
       else if (a.type === 'playAll') await this.playAllTreasures(p);
       else if (a.type === 'buy') await this.buy(p, a.name);
       else if (a.type === 'payDebt') this.payDebt(p);
-      else if (a.type === 'endActions') { if (this.phase === 'action') this.phase = 'buy'; }
+      else if (a.type === 'endActions') { if (this.phase === 'action') await this.enterBuy(p); }
       else if (a.type === 'endTurn') await this.endTurn(p);
+      if (gen === this.gen && !ctx.cancelled) await this.flushTrash();
     } catch (e) {
       console.error(e);
     } finally {
@@ -829,11 +922,10 @@ class Game {
       this.afterPlayed(p, name);
       if (this.state !== 'playing') return;
       await this.reserveTrigger(p, 'afterAction', { name });
-      this.autoPhase();
+      await this.autoPhase();
     } else if (isType(name, 'treasure')) {
       if (p.turn.bought) return; // no Treasures after you've bought something
       if (this.phase === 'action') return; // finish your Action phase first (End actions / Play treasures)
-      this.phase = 'buy';
       p.hand.splice(i, 1);
       p.inPlay.push(name);
       if (CARDS[name].play) this.log(`${p.name} plays ${name}.`);
@@ -844,7 +936,8 @@ class Game {
   async playAllTreasures(p) {
     if (p.turn.bought) return;
     const plain = p.hand.filter((c) => isType(c, 'treasure') && !CARDS[c].play && !isType(c, 'reserve'));
-    if (plain.length || p.hand.some((c) => isType(c, 'treasure'))) this.phase = 'buy';
+    if (plain.length || p.hand.some((c) => isType(c, 'treasure'))) await this.enterBuy(p);
+    if (p.turn.bought) return; // (in case Amphitheater changed anything)
     p.hand = p.hand.filter((c) => !plain.includes(c));
     p.inPlay.push(...plain);
     this.coin(p, plain.reduce((s, c) => s + CARDS[c].coin, 0));
@@ -869,7 +962,7 @@ class Game {
       if (d.oncePerTurn && p.turn.events[name]) return false;
       if (d.oncePerGame && p.inheritanceUsed) return false;
     } else {
-      if (!(this.supply[name] > 0) || this.nonSupply.includes(name) || p.turn.noBuy) return false;
+      if (!this.accessible(name) || this.nonSupply.includes(name) || p.turn.noBuy) return false;
       if (d.canBuy && !d.canBuy(this, p)) return false;
     }
     return p.buys >= 1 && p.coins >= p.debt + this.costOf(name, p, true);
@@ -878,9 +971,10 @@ class Game {
   async buy(p, name) {
     if (!this.canBuyNow(p, name)) return;
     const d = CARDS[name];
+    await this.enterBuy(p);
+    if (!this.canBuyNow(p, name)) return;
     const cost = this.costOf(name, p, true);
     this.payDebt(p);
-    this.phase = 'buy';
     p.coins -= cost;
     p.buys--;
     p.turn.bought = true;
@@ -892,10 +986,20 @@ class Game {
       return;
     }
     p.turn.cardBuys++;
+    // Levy (Tax): take the debt on the pile you bought from.
+    const h = this.head(name);
+    if (this.pileDebt[h]) { p.debt += this.pileDebt[h]; this.log(`${p.name} takes ${this.pileDebt[h]} debt from the ${h} pile.`); this.pileDebt[h] = 0; }
+    await this.landmarkHook('onAnyBuy', p, name);
     await this.gain(p, name, 'discard', 'buys');
     if (d.onBuy) await d.onBuy(this, p);
+    // Trinket (Charm): also gain a differently named card with the same cost.
+    for (; p.turn.trinket > 0; p.turn.trinket--) {
+      const c = await this.askSupply(p, { msg: `Trinket: you may also gain a card other than ${name} costing exactly $${cost}${d.debt ? ` and ${d.debt} debt` : ''}.`, maxCost: 99, maxDebt: 99, optional: true,
+        filter: (n) => n !== name && this.costOf(n) === cost && (CARDS[n].debt || 0) === (d.debt || 0) });
+      if (c) await this.gain(p, c);
+    }
     if (isType(name, 'victory')) for (let i = 0; i < p.turn.hoard; i++) await this.gain(p, 'Gold');
-    if (p.tokens.trash === name) {
+    if (p.tokens.trash === h) {
       const s = await this.askHand(p, { msg: `Trashing token on ${name}: you may trash a card from your hand.`, min: 0, max: 1, label: 'Trash' });
       if (s.length) this.log(`${p.name} trashes ${this.trashIdx(p, s).join(', ')}.`);
     }
@@ -913,6 +1017,7 @@ class Game {
   }
 
   async endTurn(p) {
+    await this.landmarkHook('onEndTurn', p); // Hot Springs (Baths)
     // Pay Chest (Treasury): at the end of your Buy phase, if you didn't gain a Victory card in it, you may put them onto your deck.
     const chests = p.inPlay.filter((c) => c === 'Pay Chest').length;
     let chestsBack = 0;
@@ -929,6 +1034,8 @@ class Game {
       p.discard.push('Vintner');
       this.log(`${p.name} discards Vintner from their Tavern mat.`);
     }
+    // Bivouac (Encampment): set-aside copies go back to the Supply at the start of Clean-up.
+    if (p.turn.bivouac) { this.supply.Bivouac = (this.supply.Bivouac || 0) + p.turn.bivouac; p.turn.bivouac = 0; }
     const keepLeft = counts([...p.pendingNext, ...p.permanent]);
     const keep = [], gone = [];
     for (const c of p.inPlay) {
@@ -961,6 +1068,9 @@ class Game {
     this.draw(p, (p.turn.outpost ? 3 : 5) + p.extraDraw); // Far Station (Outpost): only 3 cards for the extra turn
     p.extraDraw = 0;
     if (p.stash.length) { p.hand.push(...p.stash); p.stash = []; }
+    if (p.turn.endow) await this.endow(p);
+    if (this.highPass && !this.highPass.done) await this.highPassAuction();
+    await this.flushTrash();
     if (this.supply.Province === 0 || this.supply.Colony === 0 || this.emptyPiles() >= 3) return this.finish();
     this.prevTurnPlayer = p;
     if (p.turn.mission || p.turn.outpost) {
@@ -973,14 +1083,42 @@ class Game {
     }
     await this.startTurn();
   }
+  // Endow (Donate): between turns, your whole deck goes to your hand; trash any number, shuffle the rest, draw 5.
+  async endow(p) {
+    p.hand.push(...p.deck, ...p.discard); p.deck = []; p.discard = [];
+    this.log(`${p.name} takes their whole deck into their hand (Endow).`);
+    const s = await this.askHand(p, { msg: 'Endow: trash any number of cards. The rest are shuffled into your deck and you draw 5.', min: 0, max: 999, label: 'Trash' });
+    if (s.length) this.log(`${p.name} trashes ${this.trashIdx(p, s).join(', ')}.`);
+    p.deck = this.shuffleArr(p.hand); p.hand = [];
+    this.draw(p, 5);
+  }
+  // High Pass (Mountain Pass): after the turn the first Province was gained, everyone bids once (up to 40 debt),
+  // starting to that player's left and ending with them. The high bidder gets +8 VP and takes the debt.
+  async highPassAuction() {
+    this.highPass.done = true;
+    const first = this.players.find((q) => q.id === this.highPass.by);
+    if (!first) return;
+    this.tainted = true;
+    let high = 0, winner = null;
+    for (const q of [...this.others(first), first]) {
+      if (high >= 40) break;
+      const opts = ['Pass'];
+      for (let b = high + 1; b <= 40; b++) opts.push(`Bid ${b} debt`);
+      const i = await this.askChoice(q, `High Pass: bid for +8 VP (you take the debt you bid). The high bid is ${high ? `${high} by ${winner.name}` : 'nothing yet'}.`, opts);
+      if (i > 0) { high += i; winner = q; this.log(`${q.name} bids ${high} debt for High Pass.`); } else this.log(`${q.name} passes on High Pass.`);
+    }
+    if (!winner) { this.log('Nobody bid for High Pass.'); return; }
+    winner.debt += high; this.addVP(winner, 8);
+    this.log(`${winner.name} wins High Pass: +8 VP and ${high} debt.`);
+  }
 
-  allCards(p) { return [...p.deck, ...p.hand, ...p.discard, ...p.inPlay, ...p.tavern, ...p.stash, ...p.setAside.flat(), ...p.nativeMat, ...p.islandMat]; }
+  allCards(p) { return [...p.deck, ...p.hand, ...p.discard, ...p.inPlay, ...p.tavern, ...p.stash, ...p.setAside.flat(), ...p.nativeMat, ...p.islandMat, ...p.archive.flat()]; }
   vpBreakdown(p) {
     const all = this.allCards(p);
     const n = counts(all);
-    let cards = all.reduce((s, c) => s + (c === 'Orchard' ? Math.floor(all.length / 10) : CARDS[c].vp || 0), 0);
+    let cards = all.reduce((s, c) => s + (c === 'Orchard' ? Math.floor(all.length / 10) : CARDS[c].vpFn ? CARDS[c].vpFn(all) : CARDS[c].vp || 0), 0);
     cards += 4 * p.tavern.filter((c) => c === 'Far Shores').length; // Distant Lands: 4 VP if on your Tavern mat
-    const landmarks = this.extras.filter((e) => CARDS[e].kind === 'landmark').reduce((s, e) => s + CARDS[e].score(n), 0);
+    const landmarks = this.landmarks().reduce((s, e) => s + (CARDS[e].score ? CARDS[e].score(n, this, p) : 0), 0);
     return { cards, tokens: p.vpTokens, landmarks, total: cards + p.vpTokens + landmarks };
   }
   vp(p) { return this.vpBreakdown(p).total; }
@@ -1008,7 +1146,7 @@ class Game {
         tavern: q.tavern, waitingInPlay: this.state === 'playing' && q !== c ? q.inPlay : [], waiting: !!q.prompt, turns: q.turns,
         journeyUp: q.journeyUp, minusCard: q.minusCard, minusCoin: q.minusCoin, inherited: q.inherited,
         clock: q.bankMs != null && !q.bot ? { bank: q.bankMs, turn: q.turnLeftMs } : null,
-        tokens: q.tokens, setAsideCount: q.setAside.flat().length,
+        tokens: q.tokens, setAsideCount: q.setAside.flat().length + q.archive.flat().length,
         islandMat: q.islandMat, nativeCount: q.nativeMat.length,
       })),
     };
@@ -1019,16 +1157,22 @@ class Game {
         if (pile) (pileTokens[pile] = pileTokens[pile] || []).push({ player: q.name, kind, label: TOKEN_NAMES[kind] });
       }
     }
+    // Iron Crown: VP and debt sitting on piles and Landmarks, and Monolith's chosen pile.
+    const addTok = (pile, kind, label) => (pileTokens[pile] = pileTokens[pile] || []).push({ player: '', kind, label });
+    for (const [pile, v] of Object.entries(this.pileVP)) if (v) addTok(pile, 'vp', `${v} VP`);
+    for (const [pile, v] of Object.entries(this.landmarkVP)) if (v) addTok(pile, 'vp', `${v} VP`);
+    for (const [pile, v] of Object.entries(this.pileDebt)) if (v) addTok(pile, 'debt', `${v} debt`);
+    if (this.monolith) addTok(this.monolith, 'monolith', 'Monolith');
     return {
       ...base, supply: this.supply, nonSupply: this.nonSupply, trashCount: this.trash.length, trashTop: this.trash[this.trash.length - 1] || null,
       currentId: c.id, phase: this.phase, actions: c.actions, buys: c.buys, coins: c.coins, debt: c.debt,
       inPlay: c.inPlay, hand: p.hand, deckCount: p.deck.length, discardCount: p.discard.length, prompt: p.prompt, results: this.results,
       stash: p.stash, nativeMat: p.nativeMat, extraDraw: p.extraDraw, curseTreasure: !!this.curseTreasure, bought: c.turn.bought, noBuy: c.turn.noBuy,
-      inherited: p.inherited, pileTokens,
+      inherited: p.inherited, pileTokens, groups: this.groups,
       // Everything you own, for the "My deck" view. The draw pile is sent as counts only, so its order stays hidden.
       myCards: {
         all: counts(this.allCards(p)), drawPile: counts(p.deck), discard: counts(p.discard), hand: counts(p.hand),
-        inPlay: counts(p.inPlay), tavern: counts(p.tavern), setAside: counts([...p.setAside.flat(), ...p.stash]),
+        inPlay: counts(p.inPlay), tavern: counts(p.tavern), setAside: counts([...p.setAside.flat(), ...p.stash, ...p.archive.flat()]),
         nativeMat: counts(p.nativeMat), islandMat: counts(p.islandMat),
       },
       clock: this.clockInfo ? { ...this.clockInfo, ago: Date.now() - this.clockInfo.since } : null,

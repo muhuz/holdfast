@@ -66,7 +66,7 @@ const sig = (g) => JSON.stringify([g.menu.map((e) => [e.card, e.count]), g.thres
 const clone = (g) => ({ menu: g.menu.map((e) => ({ ...e })), thresholds: { ...g.thresholds } });
 
 function geneCards(setup) {
-  const buyable = setup.kingdom.filter((k) => !CARDS[k].nonSupply);
+  const buyable = setup.kingdom.flatMap((k) => CARDS[k].pile || [k]).filter((k) => !CARDS[k].nonSupply); // (every card of a split pile)
   const events = setup.extras.filter((e) => CARDS[e].kind === 'event');
   const money = ['Silver', 'Gold', ...(setup.platColony === 'always' ? ['Platinum'] : [])];
   return { buyable, events, money, all: [...buyable, ...events, ...money] };

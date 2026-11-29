@@ -10,6 +10,7 @@ node training/train.js --seed 42               # the same random kingdom every t
 node training/train.js --workers 8             # use 8 CPU cores (default: all cores)
 node training/train.js --kingdom "Quack,Boomtown,Mob,Hawker,Squire,Escort,Satchel,Hexer,Forge,Study" --extras "Pyre"
 node training/train.js --sets gilded,farroads
+node training/train.js --sets ironcrown         # Iron Crown kingdoms (split piles: the menu can name either half)
 ```
 
 Each run prints progress per generation and saves:

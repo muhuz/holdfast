@@ -1474,6 +1474,411 @@ ART['Pay Chest'] = recolor(chest(True), {'b': 'C', 'B': 'R'})
 ART['Quay'] = s_quay()
 
 
+# ================= Iron Crown =================
+def fort(wall='g', dark='G', flag='r', towers=2, door='B', extra=None, ground='n'):
+    g = blank()
+    if ground:
+        rect(g, 0, 14, 15, 15, ground)
+    rect(g, 3, 7, 12, 13, wall); rect(g, 3, 13, 12, 13, dark)
+    for x in range(3, 13, 2):
+        put(g, x, 6, wall)
+    if towers >= 2:
+        rect(g, 0, 4, 3, 13, wall); rect(g, 12, 4, 15, 13, wall)
+        for x in (0, 2, 12, 14):
+            put(g, x, 3, wall)
+    if towers >= 3:
+        rect(g, 6, 2, 9, 7, wall); put(g, 6, 1, wall); put(g, 9, 1, wall)
+        put(g, 7, 0, flag); put(g, 8, 0, flag)
+    elif flag:
+        rect(g, 1, 0, 1, 3, 'B'); put(g, 2, 0, flag); put(g, 2, 1, flag)
+    rect(g, 7, 10, 8, 13, door)
+    put(g, 1, 7, 'd'); put(g, 14, 7, 'd') if towers >= 2 else None
+    if extra:
+        extra(g)
+    return outline(g)
+
+def tent(c='t', d='T'):
+    g = blank()
+    rect(g, 0, 14, 15, 15, 'n')
+    for y in range(2, 14):
+        half = (y - 1) // 2 + 1
+        rect(g, 8 - half, y, 7 + half, y, c)
+        put(g, 8 - half, y, d)
+    for y in range(8, 14):
+        half = (y - 7) // 2
+        rect(g, 8 - half, y, 7 + half, y, 'd')
+    rect(g, 7, 0, 8, 1, 'B'); put(g, 9, 0, 'r')
+    return outline(g)
+
+def column(c='w', d='W', top='W'):
+    g = blank()
+    rect(g, 4, 1, 11, 2, top); rect(g, 5, 3, 10, 3, d)
+    rect(g, 6, 4, 9, 12, c)
+    for x in (7, 9):
+        rect(g, x, 4, x, 12, d)
+    rect(g, 5, 13, 10, 13, d); rect(g, 3, 14, 12, 15, top)
+    return outline(g)
+
+def arch(c='w', d='W', inner=None):
+    g = blank()
+    rect(g, 1, 3, 14, 15, c); rect(g, 0, 1, 15, 2, d)
+    disc(g, 7.5, 9, 3.6, inner or '.')
+    rect(g, 4, 9, 11, 15, inner or '.')
+    for y in range(3, 16, 3):
+        put(g, 1, y, d); put(g, 14, y, d)
+    return outline(g)
+
+def crown(c='y', d='Y', gemc='r'):
+    g = blank()
+    rect(g, 2, 8, 13, 12, c); rect(g, 2, 12, 13, 12, d)
+    for x, top in ((2, 3), (5, 5), (7, 2), (10, 5), (13, 3)):
+        rect(g, x, top, x + (1 if x == 7 else 0), 8, c)
+    put(g, 7, 1, gemc); put(g, 8, 1, gemc)
+    for x in (4, 7, 11):
+        put(g, x, 10, gemc)
+    return outline(g)
+
+def horse(c='b', d='B', mane='d'):
+    g = blank()
+    rect(g, 3, 7, 11, 10, c)
+    rect(g, 10, 3, 12, 8, c); rect(g, 12, 4, 14, 5, c)
+    rect(g, 9, 2, 10, 6, mane); put(g, 11, 2, c)
+    for x in (3, 5, 9, 11):
+        rect(g, x, 11, x, 14, d)
+    line(g, 2, 7, 0, 11, mane)
+    put(g, 12, 4, 'd')
+    return outline(g)
+
+def hexagon(c='r', d='R', mark='w'):
+    g = blank()
+    for y in range(2, 14):
+        half = 7 - max(0, abs(y - 7.5) - 2.5)
+        rect(g, round(8 - half), y, round(7 + half), y, c)
+    rect(g, 2, 12, 13, 13, d)
+    for x, y in ((6, 5), (7, 5), (8, 5), (9, 6), (8, 7), (7, 8), (7, 10)):
+        put(g, x, y, mark)
+    return outline(g)
+
+def laurel(c='n', d='N', ribbon='r'):
+    g = blank()
+    for y in range(3, 12):
+        dx = int(round(4.5 * math.sin((y - 2) / 10 * math.pi)))
+        put(g, 7 - dx - 1, y, c); put(g, 8 + dx + 1, y, c)
+        put(g, 7 - dx - 2, y, d) if y % 2 else None
+        put(g, 8 + dx + 2, y, d) if y % 2 else None
+    rect(g, 6, 12, 9, 13, ribbon); put(g, 5, 14, ribbon); put(g, 10, 14, ribbon)
+    return outline(g)
+
+def coinstack(c='y', d='Y', heights=(3, 5, 2)):
+    g = blank()
+    for k, h in enumerate(heights):
+        x0 = 1 + k * 5
+        for i in range(h):
+            y = 13 - i * 2
+            rect(g, x0, y, x0 + 3, y, c); rect(g, x0, y + 1, x0 + 3, y + 1, d)
+    return outline(g)
+
+def ic_spire():
+    g = blank()
+    rect(g, 0, 14, 15, 15, 'n')
+    rect(g, 5, 6, 10, 13, 's'); rect(g, 5, 13, 10, 13, 'g')
+    for y in range(0, 6):
+        half = y // 2
+        rect(g, 8 - half - 1, y, 7 + half + 1, y, 'L')
+    put(g, 7, 8, 'd'); put(g, 8, 8, 'd'); rect(g, 7, 11, 8, 13, 'B')
+    return outline(g)
+
+def ic_rings():
+    g = blank()
+    for cx in (5.5, 10):
+        for y in range(16):
+            for x in range(16):
+                v = ((x - cx) / 4.6) ** 2 + ((y - 8) / 4.6) ** 2
+                if 0.5 <= v <= 1:
+                    g[y][x] = 'y'
+    put(g, 10, 3, 'm'); put(g, 9, 3, 'w')
+    return outline(g)
+
+def house(wall='t', roof='r', door='B', ground='n'):
+    g = blank()
+    rect(g, 0, 14, 15, 15, ground)
+    rect(g, 3, 8, 12, 13, wall)
+    for y in range(2, 8):
+        half = y - 1
+        rect(g, 8 - half, y, 7 + half, y, roof)
+    rect(g, 7, 10, 8, 13, door); rect(g, 4, 9, 5, 10, 'm'); rect(g, 10, 9, 11, 10, 'm')
+    return outline(g)
+
+def skull():
+    g = blank()
+    disc(g, 7.5, 6.5, 5, 'w'); rect(g, 5, 10, 10, 13, 'w')
+    rect(g, 4, 5, 6, 7, 'd'); rect(g, 9, 5, 11, 7, 'd'); put(g, 7, 9, 'd'); put(g, 8, 9, 'd')
+    for x in (5, 7, 9):
+        put(g, x, 12, 'W')
+    return outline(g)
+
+def ic_trebuchet():
+    g = blank()
+    rect(g, 2, 12, 13, 13, 'b'); put(g, 3, 14, 'B'); put(g, 12, 14, 'B')
+    line(g, 4, 12, 8, 6, 'B'); line(g, 12, 12, 8, 6, 'B')
+    line(g, 2, 3, 13, 9, 'b'); rect(g, 12, 9, 14, 11, 'G')
+    disc(g, 2, 2, 1.5, 'g')
+    return outline(g)
+
+def ic_rubble():
+    g = blank()
+    for cx, cy, r, c in ((4, 11, 3, 'g'), (10, 11.5, 3.4, 'G'), (7, 7, 2.6, 'g'), (12, 6, 1.6, 'G'), (3, 6, 1.4, 'G')):
+        disc(g, cx, cy, r, c)
+    put(g, 4, 10, 's'); put(g, 7, 6, 's'); put(g, 10, 10, 'g')
+    return outline(g)
+
+def ic_purse():
+    g = bag('r', 'R')
+    for x, y in ((6, 9), (9, 10), (7, 12)):
+        put(g, x, y, 'y')
+    return g
+
+def ic_grange():
+    g = blank()
+    rect(g, 0, 14, 15, 15, 'n')
+    rect(g, 2, 10, 13, 13, 'b'); rect(g, 2, 10, 13, 10, 'B')
+    for x, c in ((3, 'r'), (5, 'o'), (7, 'n'), (9, 'y'), (11, 'p')):
+        disc(g, x + 0.5, 8.5, 1.2, c)
+    rect(g, 2, 2, 2, 9, 'B'); rect(g, 13, 2, 13, 9, 'B'); rect(g, 1, 1, 14, 3, 'w'); rect(g, 1, 2, 14, 2, 'r')
+    return outline(g)
+
+def ic_sanctum():
+    g = blank()
+    rect(g, 0, 14, 15, 15, 'W')
+    for y in range(2, 6):
+        half = (y - 1) * 2
+        rect(g, 8 - half, y, 7 + half, y, 'w')
+    rect(g, 1, 6, 14, 6, 'W')
+    for x in (2, 5, 10, 13):
+        rect(g, x, 7, x, 13, 'w')
+    rect(g, 7, 9, 8, 13, 'y')
+    return outline(g)
+
+def ic_record():
+    g = blank()
+    for i, c in enumerate(('t', 'T', 'w')):
+        rect(g, 2 + i * 4, 3, 4 + i * 4, 14, c); rect(g, 2 + i * 4, 5, 4 + i * 4, 5, 'B'); rect(g, 2 + i * 4, 12, 4 + i * 4, 12, 'B')
+    rect(g, 1, 15, 14, 15, 'b')
+    return outline(g)
+
+def ic_bond():
+    g = blank()
+    rect(g, 2, 3, 13, 13, 'w'); rect(g, 2, 3, 13, 4, 'W')
+    for y in (6, 8, 10):
+        rect(g, 4, y, 11, y, 'g')
+    disc(g, 11, 11.5, 2.2, 'r'); put(g, 11, 11, 'R')
+    return outline(g)
+
+def ic_trinket():
+    g = blank()
+    line(g, 3, 1, 7, 7, 'y'); line(g, 12, 1, 8, 7, 'y')
+    disc(g, 7.5, 10.5, 3.5, 'n'); disc(g, 7.5, 10.5, 1.6, 'N'); put(g, 6, 9, 'w')
+    return outline(g)
+
+def ic_agora():
+    g = blank()
+    rect(g, 0, 13, 15, 15, 'W')
+    for x in (1, 5, 10, 14):
+        rect(g, x, 4, x, 12, 'w')
+    rect(g, 0, 2, 15, 3, 'W')
+    for x, c in ((3, 'r'), (7, 'l'), (12, 'n')):
+        disc(g, x + 0.5, 9, 1.6, 't'); rect(g, x - 1, 11, x + 2, 12, c)
+    return outline(g)
+
+def ic_gardener():
+    def ex(g):
+        rect(g, 12, 3, 12, 14, 'B'); rect(g, 10, 13, 14, 14, 'g')
+    return person('n', 'y', 'Y', extra=ex)
+
+def ic_centurion():
+    def ex(g):
+        rect(g, 4, 1, 11, 3, 'y'); rect(g, 6, 0, 9, 0, 'r')
+        rect(g, 1, 9, 3, 15, 'r'); rect(g, 1, 11, 3, 11, 'y')
+    return person('R', extra=ex)
+
+def ic_hunt():
+    g = forest()
+    disc(g, 8, 11, 2.5, 'b'); rect(g, 6, 8, 6, 9, 'B'); rect(g, 10, 8, 10, 9, 'B'); put(g, 9, 11, 'd')
+    return g
+
+def ic_architect():
+    g = blueprint()
+    line(g, 3, 13, 9, 3, 'y'); line(g, 9, 3, 13, 13, 'y')
+    return g
+
+def ic_quarter():
+    g = blank()
+    rect(g, 0, 15, 15, 15, 'g')
+    for x0, x1, top, c in ((0, 4, 5, 't'), (5, 10, 2, 'T'), (11, 15, 7, 'c')):
+        rect(g, x0, top, x1, 14, c)
+        for wy in range(top + 2, 13, 3):
+            for wx in range(x0 + 1, x1, 2):
+                put(g, wx, wy, 'y')
+    return outline(g)
+
+def ic_smith():
+    g = blank()
+    rect(g, 2, 9, 13, 10, 'G'); rect(g, 4, 11, 11, 11, 'G'); rect(g, 6, 12, 9, 14, 'G'); rect(g, 4, 15, 11, 15, 'G')
+    rect(g, 1, 9, 2, 9, 'G')
+    rect(g, 9, 2, 13, 4, 'g'); rect(g, 10, 5, 10, 8, 'b')
+    put(g, 6, 7, 'o'); put(g, 4, 6, 'y'); put(g, 7, 5, 'y')
+    g = outline(g)
+    for x, y in ((8, 1), (12, 0)):
+        put(g, x, y, 'y')
+    return g
+
+def ic_spellweaver():
+    g = recolor(witch(), {'d': 'P', 'p': 'y'})
+    for x, y in ((2, 3), (13, 6), (4, 8), (12, 1)):
+        put(g, x, y, 'y')
+    return g
+
+def ic_offering():
+    g = blank()
+    rect(g, 3, 9, 12, 14, 'W'); rect(g, 2, 8, 13, 8, 'w')
+    for y in range(2, 8):
+        half = max(0, 3 - abs(y - 5))
+        rect(g, 8 - half, y, 7 + half, y, 'o')
+    rect(g, 7, 4, 8, 7, 'y')
+    return outline(g)
+
+def ic_circlet():
+    g = blank()
+    for y in range(4, 12):
+        for x in range(1, 15):
+            v = ((x - 7.5) / 6.5) ** 2 + ((y - 8) / 3.5) ** 2
+            if 0.55 <= v <= 1:
+                g[y][x] = 'y'
+    put(g, 7, 4, 'l'); put(g, 8, 4, 'l'); put(g, 2, 8, 'r'); put(g, 13, 8, 'r')
+    return outline(g)
+
+def ic_magistrate():
+    def ex(g):
+        rect(g, 4, 9, 11, 15, 'w'); rect(g, 7, 9, 8, 15, 'r')
+        rect(g, 3, 1, 12, 2, 'w')
+    return person('w', extra=ex)
+
+def ic_trading():
+    g = house('w', 'L', 'B')
+    rect(g, 2, 7, 13, 8, 'r')
+    for x in range(2, 14, 2):
+        put(g, x, 8, 'w')
+    return g
+
+def ic_homesteaders():
+    g = blank()
+    rect(g, 0, 12, 15, 15, 'C')
+    for x in range(1, 15, 3):
+        rect(g, x, 13, x + 1, 13, 'B')
+    rect(g, 5, 2, 5, 11, 'B'); rect(g, 3, 2, 7, 3, 's')
+    rect(g, 10, 7, 13, 11, 'b'); rect(g, 9, 6, 14, 6, 'r')
+    return outline(g)
+
+def ic_pitfighter():
+    def ex(g):
+        rect(g, 12, 2, 12, 12, 's'); rect(g, 11, 10, 13, 10, 'y')
+        disc(g, 3, 12, 2.6, 'C'); put(g, 3, 12, 'y')
+    return person('C', extra=ex)
+
+def ic_horserace():
+    g = horse('b', 'B', 'd')
+    rect(g, 6, 5, 8, 6, 'r'); put(g, 7, 4, 't')
+    return g
+
+def ic_country():
+    g = house('w', 'o', 'B')
+    disc(g, 1.5, 9, 1.6, 'N'); disc(g, 14, 9, 1.6, 'N')
+    return g
+
+ART['Bivouac'] = tent()
+ART['Booty'] = recolor(chest(True), {'b': 'R', 'B': 'k'})
+ART['Magistrate'] = ic_magistrate()
+ART['Trading House'] = ic_trading()
+ART['Homesteaders'] = ic_homesteaders()
+ART['Thriving Town'] = recolor(ic_quarter(), {'t': 'w', 'T': 'o', 'c': 'l'})
+ART['Trebuchet'] = ic_trebuchet()
+ART['Rubble'] = ic_rubble()
+ART['Pit Fighter'] = ic_pitfighter()
+ART['Prize Purse'] = ic_purse()
+ART['Modest Fort'] = fort('T', 'C', None, towers=0)
+ART['Ruined Fort'] = fort('g', 'G', None, towers=2, extra=lambda g: (rect(g, 12, 0, 15, 5, '.'), rect(g, 4, 6, 6, 8, '.'), put(g, 10, 12, 'n')))
+ART['Little Fort'] = fort('s', 'g', 'r', towers=2)
+ART['Ghostly Fort'] = fort('P', 'd', 'w', towers=2, door='d', ground='d', extra=lambda g: (put(g, 5, 9, 'm'), put(g, 10, 9, 'm')))
+ART['Lavish Fort'] = fort('y', 'Y', 'p', towers=2, door='R')
+ART['Vast Fort'] = fort('t', 'T', 'l', towers=3)
+ART['Great Fort'] = fort('w', 'W', 'r', towers=3, door='y')
+ART['Royal Fort'] = fort('p', 'P', 'y', towers=3, door='y', extra=lambda g: (put(g, 6, 0, 'y'), put(g, 9, 0, 'y')))
+ART['Horse Race'] = ic_horserace()
+ART['Spellweaver'] = ic_spellweaver()
+ART['Grange'] = ic_grange()
+ART['Offering'] = ic_offering()
+ART['Sanctum'] = ic_sanctum()
+ART['Country House'] = ic_country()
+ART['Record Room'] = ic_record()
+ART['Bond'] = ic_bond()
+ART['Trinket'] = ic_trinket()
+ART['Circlet'] = ic_circlet()
+ART['Agora'] = ic_agora()
+ART['Gardener'] = ic_gardener()
+ART['Centurion'] = ic_centurion()
+ART['Great Hunt'] = ic_hunt()
+ART['Architect'] = ic_architect()
+ART['Old Quarter'] = ic_quarter()
+ART['Sovereign'] = crown('y', 'Y', 'p')
+ART['Crown Smith'] = ic_smith()
+# Events
+ART['Victory Parade'] = laurel()
+ART['Reclaim'] = recolor(mapscroll(), {'t': 'n', 'T': 'N'})
+ART['Endow'] = recolor(chest(True), {'b': 'w', 'B': 'W'})
+ART['Promote'] = star_medal()
+ART['Dig'] = shovel()
+ART['Levy'] = hexagon()
+ART['Revel'] = recolor(bottle(), {'R': 'p'})
+ART['Rite'] = recolor(campfire(), {'o': 'p', 'y': 'm'})
+ART['Scorched Fields'] = recolor(campfire(), {'b': 'n', 'B': 'N'})
+ART['Betrothal'] = ic_rings()
+ART['Bonanza'] = coinstack('y', 'Y', (4, 6, 5))
+ART['War March'] = recolor(spear(), {'s': 'G'})
+ART['Subjugate'] = crown('G', 'd', 'r')
+# Landmarks
+ART['Waterworks'] = arch('t', 'T', 'l')
+ART['Amphitheater'] = arch('W', 'g', 'c')
+ART['Brigand Camp'] = recolor(tent('d', 'k'), {'n': 'N'})
+ART['Chantry'] = recolor(ic_sanctum(), {'y': 'l', 'W': 'T'})
+def ic_springs():
+    g = blank()
+    for y in range(9, 15):
+        for x in range(1, 15):
+            if ((x - 7.5) / 7) ** 2 + ((y - 11.5) / 3.2) ** 2 <= 1:
+                g[y][x] = 'm' if y < 11 else 'l'
+    for x in (4, 8, 12):
+        for y in range(2, 8, 2):
+            put(g, x + (y // 2) % 2, y, 'w')
+    return outline(g)
+ART['Hot Springs'] = ic_springs()
+ART['Old Battleground'] = recolor(sword(), {'y': 'G', 'b': 'R'})
+ART['Arcade'] = arch('w', 'W', None)
+ART['Desecrated Altar'] = recolor(ic_offering(), {'o': 'p', 'y': 'P', 'W': 'G', 'w': 'g'})
+ART['Penny Well'] = recolor(ic_springs(), {'m': 'c', 'l': 'C'})
+ART['Treasure Hall'] = recolor(coinstack('y', 'Y', (2, 4, 3)), {'y': 's', 'Y': 'G'})
+ART['Maze'] = target()
+ART['High Pass'] = mountains()
+ART['Gallery'] = mirror()
+ART['Monolith'] = column('G', 'd', 'g')
+ART['Grove'] = recolor(forest(), {'y': 'r'})
+ART['Throne Hall'] = column('y', 'Y', 'Y')
+ART['Barrow'] = skull()
+ART['Spire'] = ic_spire()
+ART['Victory Gate'] = arch('y', 'Y', None)
+ART['Rampart'] = fort('g', 'G', None, towers=0, door='g')
+ART['Lair'] = recolor(ogre(), {'n': 'g', 'N': 'G', 'g': 'd'})
+
+
 def to_image(g):
     im = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
     for y, row in enumerate(g):

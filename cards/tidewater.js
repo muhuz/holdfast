@@ -70,7 +70,7 @@ module.exports = {
       if (!look.length) return;
       const t = await g.askChoice(p, 'Watch Post: trash one of these.', look);
       const [trashed] = look.splice(t, 1);
-      g.trash.push(trashed); g.log(`${p.name} trashes ${trashed}.`);
+      g.trashCards(p, [trashed]); g.log(`${p.name} trashes ${trashed}.`);
       if (!look.length) return;
       const d = await g.askChoice(p, 'Watch Post: discard one of these.', look);
       const [disc] = look.splice(d, 1);
@@ -191,9 +191,9 @@ module.exports = {
     text: 'Trash this and a Torn Map from your hand. If you trashed two Torn Maps, gain 4 Golds onto your deck.',
     async play(g, p) {
       let n = 0;
-      if (g.removeFromPlay(p, 'Torn Map')) { g.trash.push('Torn Map'); n++; }
+      if (g.removeFromPlay(p, 'Torn Map')) { g.trashCards(p, ['Torn Map']); n++; }
       const i = p.hand.indexOf('Torn Map');
-      if (i >= 0) { p.hand.splice(i, 1); g.trash.push('Torn Map'); n++; }
+      if (i >= 0) { p.hand.splice(i, 1); g.trashCards(p, ['Torn Map']); n++; }
       g.log(`${p.name} trashes ${n} Torn Map(s).`);
       if (n === 2) for (let k = 0; k < 4; k++) await g.gain(p, 'Gold', 'deck');
     },

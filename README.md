@@ -46,6 +46,7 @@ In the lobby, the host chooses which card sets to use.
 - **Gilded Halls:** wealth and big money. Platinum and Colony (lobby setting: Auto adds them when a random kingdom card is from Gilded Halls, or pick Always or Never), VP tokens, Treasures with abilities, cost reducers, and Curses that count as Treasures when Quack is in the game. You can't play Treasures after you buy something.
 - **Far Roads:** journeys and quests. Travellers that upgrade, Duration and Reserve (Tavern mat) cards, all 20 Events, tokens on Supply piles, and the Journey, −1 Card, −$1 and Estate tokens.
 - **Tidewater:** life at sea. Duration cards, the Reef Hamlet (Native Village) and Atoll (Island) mats, Far Station's extra turns, and Buccaneer, which can be played on other players' turns.
+- **Iron Crown:** empire building. Debt costs (pay them off before you buy again), five split piles and the Forts pile (only the top card can be bought), Gathering cards that pile up VP, all 13 Events and all 21 Landmarks, which hand out VP during the game or change how you score.
 
 Set ids from earlier versions of Holdfast still work in `--sets` flags and saved training results; they map to the new names automatically.
 
@@ -175,6 +176,94 @@ Set ids from earlier versions of Holdfast still work in `--sets` flags and saved
 | Treasury | Pay Chest |
 | Warehouse | Dockshed |
 | Wharf | Quay |
+
+### Card names (Iron Crown)
+
+Kingdom cards (including both halves of each split pile and every Castle, which Holdfast calls Forts):
+
+| Dominion card | Holdfast name |
+|---|---|
+| Archive | Record Room |
+| Bustling Village | Thriving Town |
+| Capital | Bond |
+| Catapult | Trebuchet |
+| Chariot Race | Horse Race |
+| Charm | Trinket |
+| City Quarter | Old Quarter |
+| Crown | Circlet |
+| Crumbling Castle | Ruined Fort |
+| Emporium | Trading House |
+| Encampment | Bivouac |
+| Enchantress | Spellweaver |
+| Engineer | Architect |
+| Farmers' Market | Grange |
+| Fortune | Prize Purse |
+| Forum | Agora |
+| Gladiator | Pit Fighter |
+| Grand Castle | Great Fort |
+| Groundskeeper | Gardener |
+| Haunted Castle | Ghostly Fort |
+| Humble Castle | Modest Fort |
+| King's Castle | Royal Fort |
+| Legionary | Centurion |
+| Opulent Castle | Lavish Fort |
+| Overlord | Sovereign |
+| Patrician | Magistrate |
+| Plunder | Booty |
+| Rocks | Rubble |
+| Royal Blacksmith | Crown Smith |
+| Sacrifice | Offering |
+| Settlers | Homesteaders |
+| Small Castle | Little Fort |
+| Sprawling Castle | Vast Fort |
+| Temple | Sanctum |
+| Villa | Country House |
+| Wild Hunt | Great Hunt |
+
+Events:
+
+| Dominion card | Holdfast name |
+|---|---|
+| Advance | Promote |
+| Annex | Reclaim |
+| Banquet | Revel |
+| Conquest | War March |
+| Delve | Dig |
+| Dominate | Subjugate |
+| Donate | Endow |
+| Ritual | Rite |
+| Salt the Earth | Scorched Fields |
+| Tax | Levy |
+| Triumph | Victory Parade |
+| Wedding | Betrothal |
+| Windfall | Bonanza |
+
+Landmarks:
+
+| Dominion card | Holdfast name |
+|---|---|
+| Aqueduct | Waterworks |
+| Arena | Amphitheater |
+| Bandit Fort | Brigand Camp |
+| Basilica | Chantry |
+| Baths | Hot Springs |
+| Battlefield | Old Battleground |
+| Colonnade | Arcade |
+| Defiled Shrine | Desecrated Altar |
+| Fountain | Penny Well |
+| Keep | Treasure Hall |
+| Labyrinth | Maze |
+| Mountain Pass | High Pass |
+| Museum | Gallery |
+| Obelisk | Monolith |
+| Orchard | Grove |
+| Palace | Throne Hall |
+| Tomb | Barrow |
+| Tower | Spire |
+| Triumphal Arch | Victory Gate |
+| Wall | Rampart |
+| Wolf Den | Lair |
+
 
 ## Reading time and Ready
 

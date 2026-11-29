@@ -65,7 +65,7 @@ function explore(model, kingdom, extras, platColony, rand) {
   if (model) scored = infer.predict(model, kingdom, extras, platColony).scored;
   else {
     // No library yet: every card is a coin flip.
-    scored = [...kingdom.filter((k) => !CARDS[k].nonSupply), ...extras.filter((e) => CARDS[e].kind === 'event')]
+    scored = [...kingdom.flatMap((k) => CARDS[k].pile || [k]).filter((k) => !CARDS[k].nonSupply), ...extras.filter((e) => CARDS[e].kind === 'event')]
       .map((c) => ({ card: c, p: 0.3, count: 2, beforeGold: rand() < 0.4, terminal: false }));
   }
   const chosen = [];

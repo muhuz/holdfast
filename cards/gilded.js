@@ -88,7 +88,7 @@ module.exports = {
       if (isType(c, 'action') || isType(c, 'treasure')) opts.push(`Play ${c}`);
       const i = await g.askChoice(p, `Scrying Orb: the top card of your deck is ${c}.`, opts);
       if (i === 0) p.deck.push(c);
-      else if (i === 1) { g.trash.push(c); g.log(`${p.name} trashes ${c} from their deck.`); }
+      else if (i === 1) { g.trashCards(p, [c]); g.log(`${p.name} trashes ${c} from their deck.`); }
       else if (i === 2) { p.discard.push(c); g.log(`${p.name} discards ${c} from their deck.`); }
       else { p.inPlay.push(c); g.log(`${p.name} plays ${c} from their deck.`); await g.playFromAnywhere(p, c); }
     },
@@ -139,7 +139,7 @@ module.exports = {
       const i = await g.askChoice(p, 'Speculation: choose one.', ['+$1', `Trash Speculation for +${kinds} VP (differently named Treasures in hand)`]);
       if (i === 0) { g.coin(p, 1); return; }
       const k = p.inPlay.lastIndexOf('Speculation');
-      if (k >= 0) { p.inPlay.splice(k, 1); g.trash.push('Speculation'); }
+      if (k >= 0) { p.inPlay.splice(k, 1); g.trashCards(p, ['Speculation']); }
       g.addVP(p, kinds);
       g.log(`${p.name} trashes Speculation and reveals their hand for ${kinds} VP.`);
     },
@@ -169,7 +169,7 @@ module.exports = {
       const out = p.inPlay.filter((c) => isType(c, 'treasure') && !isType(c, 'duration'));
       if (!out.length) return;
       p.inPlay = p.inPlay.filter((c) => !(isType(c, 'treasure') && !isType(c, 'duration')));
-      g.trash.push(...out);
+      g.trashCards(p, out);
       g.log(`${p.name} trashes ${out.join(', ')} from play.`);
     },
   },

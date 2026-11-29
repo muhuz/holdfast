@@ -63,7 +63,7 @@ module.exports = {
       const i = p.hand.length ? (self ? await g.askChoice(p, 'Demolish: trash what?', ['Trash Demolish', 'Trash a card from your hand']) : 1) : 0;
       if (i === 0) {
         if (!g.removeFromPlay(p, 'Demolish')) return;
-        g.trash.push('Demolish'); cost = g.costOf('Demolish');
+        g.trashCards(p, ['Demolish']); cost = g.costOf('Demolish');
         g.log(`${p.name} trashes Demolish.`);
       } else {
         const s = await g.askHand(p, { msg: 'Demolish: trash a card from your hand.', min: 1, max: 1, label: 'Trash' });
@@ -230,7 +230,7 @@ module.exports = {
         const c = g.topCard(o);
         if (!c) return;
         const cost = g.costOf(c);
-        if (cost >= 3 && cost <= 6 && !CARDS[c].debt) { g.trash.push(c); g.log(`${o.name} reveals and trashes ${c}.`); }
+        if (cost >= 3 && cost <= 6 && !CARDS[c].debt) { g.trashCards(o, [c]); g.log(`${o.name} reveals and trashes ${c}.`); }
         else { o.discard.push(c); g.log(`${o.name} reveals and discards ${c}.`); await g.gain(o, 'Curse'); }
       });
     },
@@ -326,7 +326,7 @@ module.exports = {
           const c = g.topCard(o);
           if (!c) break;
           const cost = g.costOf(c);
-          if ((cost === 3 || cost === 4) && !CARDS[c].debt) { g.trash.push(c); g.log(`${o.name} discards and trashes ${c}.`); }
+          if ((cost === 3 || cost === 4) && !CARDS[c].debt) { g.trashCards(o, [c]); g.log(`${o.name} discards and trashes ${c}.`); }
           else { o.discard.push(c); g.log(`${o.name} discards ${c}.`); }
         }
       });
@@ -525,7 +525,7 @@ module.exports = {
       const c = await g.askSupply(p, { msg: 'Sea Lane: gain an Action card costing up to $4.', maxCost: 4, filter: (n) => isType(n, 'action') });
       if (!c) return;
       await g.gain(p, c);
-      p.tokens.buy = c;
+      p.tokens.buy = g.head(c);
       g.log(`${p.name} moves their +1 Buy token to ${c}.`);
     },
   },

@@ -92,7 +92,7 @@ const totalCount = (menu, c) => menu.filter((e) => e.card === c).reduce((s, e) =
 function examples(lib) {
   const inc = [], cnt = [], bg = [];
   for (const r of lib) {
-    const avail = [...r.kingdom.filter((k) => !CARDS[k].nonSupply), ...r.extras.filter((e) => CARDS[e].kind === 'event')];
+    const avail = [...r.kingdom.flatMap((k) => CARDS[k].pile || [k]).filter((k) => !CARDS[k].nonSupply), ...r.extras.filter((e) => CARDS[e].kind === 'event')];
     const strategies = [r.champion, ...(r.runnersUp || [])];
     const weights = strategies.map((_, i) => (i === 0 ? 2 : 1));
     const wsum = weights.reduce((a, b) => a + b, 0);
@@ -164,7 +164,7 @@ function exportExamples(lib) {
 const DEFAULTS = { threshold: 0.45, maxEntries: 4, terminalBudget: 3, villageBudget: 6 };
 function predict(model, kingdom, extras = [], platColony = false, opts = {}) {
   const { threshold, maxEntries, terminalBudget, villageBudget } = { ...DEFAULTS, ...opts };
-  const avail = [...kingdom.filter((k) => !CARDS[k].nonSupply), ...extras.filter((e) => CARDS[e].kind === 'event')];
+  const avail = [...kingdom.flatMap((k) => CARDS[k].pile || [k]).filter((k) => !CARDS[k].nonSupply), ...extras.filter((e) => CARDS[e].kind === 'event')];
   const scored = avail.map((c) => {
     const x = features(c, kingdom, extras, platColony);
     const p = model.score('include', x, c);

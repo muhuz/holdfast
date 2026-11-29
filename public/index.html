@@ -66,7 +66,7 @@
   .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; background:#0e1813; border:1px solid var(--line); margin-left:4px; }
   .tag.debt { color:#ff9a8a; border-color:#8a3329; }
   .extras-grid .card { width:150px; min-height:130px; }
-  .card .toks { position:absolute; top:-8px; left:-4px; display:flex; flex-direction:column; gap:1px; z-index:2; }
+  .card .toks { position:absolute; top:-8px; left:-4px; right:14px; display:flex; flex-wrap:wrap; gap:1px; z-index:2; }
   .card .tok { background:#2b5d9b; color:#fff; font-size:9px; font-weight:700; border-radius:6px; padding:0 4px; border:1px solid #173a63; white-space:nowrap; }
   .card.traveller .ty { color:#7a3fb0; }
   .status { font-size:12px; color:var(--muted); }
@@ -85,6 +85,12 @@
   .card.landmark { background:linear-gradient(#d6efe6,#8ec9b2); border-color:#2d6b55; cursor:default; }
   .card .cost.debt { background:radial-gradient(#ff9a8a,#b9352a); border-color:#6d1a12; color:#fff; border-radius:4px; clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%); }
   .card.ref .cost.debt { position:static; }
+  .card .cost.debt.both { left:29px; }
+  .card.big .cost.debt.both { left:42px; }
+  .card.ref .cost.debt.both { order:-1; }
+  .card .tok.vp { background:#2e7d4f; border-color:#174a2d; }
+  .card .tok.debt { background:#b9352a; border-color:#6d1a12; }
+  .card .tok.monolith { background:#6b5a2e; border-color:#3d3318; }
   .card.attack { border-color:#b23a2e; box-shadow:inset 0 0 0 1px #b23a2e; }
   .card.small { width:84px; min-height:112px; font-size:10px; }
   .card.small .tx { display:none; }
@@ -177,6 +183,7 @@
     .supply-grid { gap:7px 5px; }
     .supply-grid .card, .base-grid .card { padding:4px 3px 20px; }
     .supply-grid .card .cost, .base-grid .card .cost { width:17px; height:17px; font-size:10px; bottom:2px; left:3px; }
+    .supply-grid .card .cost.debt.both { left:22px; }
     .supply-grid .card .cnt, .base-grid .card .cnt { font-size:10px; padding:0 5px; top:auto; bottom:3px; right:3px; }
     .tray { position:fixed; left:0; right:0; bottom:0; z-index:5; min-height:0; border-radius:14px 14px 0 0; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); box-shadow:0 -6px 20px rgba(0,0,0,.4); margin:0; }
     .tray h3 { margin:2px 0; }
@@ -286,9 +293,13 @@ function card(n, { cls = '', attrs = '', count = null, size = '', price = null, 
   const shown = price === null ? d.cost : price;
   const ty = d.types.length > 1 ? d.types.slice(1).join(' · ') : d.types[0];
   const art = `<img class="art" src="/art/${encodeURIComponent(n.replace(/ /g, '-'))}.png" alt="" draggable="false">`;
-  const cost = d.kind === 'landmark' ? '' : d.debt ? `<div class="cost debt" title="${d.debt} debt">${d.debt}</div>` : `<div class="cost" ${shown !== d.cost ? `style="background:radial-gradient(#b6f0b0,#3f9a3a)" title="Normally $${d.cost}"` : ''}>${shown}</div>`;
+  const coinCost = `<div class="cost" ${shown !== d.cost ? `style="background:radial-gradient(#b6f0b0,#3f9a3a)" title="Normally $${d.cost}"` : ''}>${shown}</div>`;
+  const debtCost = (both) => `<div class="cost debt${both ? ' both' : ''}" title="${d.debt} debt">${d.debt}</div>`;
+  // Debt costs show as a red hexagon; cards costing both $ and debt (Prize Purse, Betrothal) show both.
+  const cost = d.kind === 'landmark' ? '' : d.debt ? (d.cost ? coinCost + debtCost(true) : debtCost(false)) : coinCost;
   if (size === 'ref') return `<div class="card ${d.types.join(' ')} ref" data-card="${esc(n)}">${cost || '<div class="cost" style="visibility:hidden"></div>'}${art}<div class="ref-body"><div class="nm">${esc(n)}</div><div class="tx">${esc(d.text).replace(/\n/g, '<br>')}</div><div class="ty">${d.types.join(' · ')}${d.like ? ` · plays like ${esc(d.like)}` : ''}</div></div></div>`;
-  return `<div class="card ${d.types.join(' ')} ${size} ${cls}" data-card="${esc(n)}" ${attrs}><div class="nm">${esc(n)}</div>${art}<div class="tx">${esc(d.text).replace(/\n/g, '<br>')}</div><div class="ty">${ty}</div>${cost}${count !== null ? `<div class="cnt">${count}</div>` : ''}${toks && toks.length ? `<div class="toks">${toks.map((t) => `<span class="tok" title="${esc(t.player)}'s ${esc(t.label)} token">${esc(t.player.slice(0, 6))} ${esc(t.label)}</span>`).join('')}</div>` : ''}</div>`;
+  return `<div class="card ${d.types.join(' ')} ${size} ${cls}" data-card="${esc(n)}" ${attrs}><div class="nm">${esc(n)}</div>${art}<div class="tx">${esc(d.text).replace(/\n/g, '<br>')}</div><div class="ty">${ty}</div>${cost}${count !== null ? `<div class="cnt">${count}</div>` : ''}${toks && toks.length ? `<div class="toks">${toks.map((t) => t.player ? `<span class="tok" title="${esc(t.player)}'s ${esc(t.label)} token">${esc(t.player.slice(0, 6))} ${esc(t.label)}</span>`
+      : `<span class="tok ${esc(t.kind)}" title="${t.kind === 'monolith' ? 'Monolith scores 2 VP per card from this pile' : `${esc(t.label)} on this pile`}">${esc(t.label)}</span>`).join('')}</div>` : ''}</div>`;
 }
 
 function render() {
@@ -497,7 +508,17 @@ function renderGame() {
     return '';
   };
   const pile = (n, size = '') => card(n, { cls: pileCls(n), size, price: costNow(n), count: n in S.supply ? S.supply[n] : null, toks: (S.pileTokens || {})[n], attrs: `data-act="pile" data-n="${esc(n)}"` });
-  set('kingdom', S.kingdom.map((n) => pile(n)).join(''));
+  // Split piles and the Forts pile (Iron Crown): show the card on top, with the whole pile's count.
+  const groupPile = (h) => {
+    const members = (S.groups || {})[h];
+    if (!members) return pile(h);
+    const top = members.find((m) => S.supply[m] > 0) || members[members.length - 1];
+    const total = members.reduce((s, m) => s + (S.supply[m] || 0), 0);
+    const n = pr && pr.type === 'supply' && !pr.allowed.includes(top) && pr.allowed.includes(h) ? h : top; // choosing a pile (Levy, tokens)
+    const cls = pr && pr.type === 'supply' ? (pr.allowed.includes(n) ? 'hl' : 'dim') : pileCls(top);
+    return card(top, { cls, price: costNow(top), count: total, toks: (S.pileTokens || {})[h], attrs: `data-act="pile" data-n="${esc(n)}" title="${esc(members.filter((m) => S.supply[m] > 0).map((m) => `${S.supply[m]}× ${m}`).join(', ') || 'Empty')}"` });
+  };
+  set('kingdom', S.kingdom.map((n) => groupPile(n)).join(''));
   set('base', BASE.filter((n) => n in S.supply).map((n) => pile(n, 'small')).join(''));
   const ns = S.nonSupply || [];
   set('travWrap', ns.length ? `<h3 style="margin-top:12px">Traveller upgrades <span class="muted" style="text-transform:none;letter-spacing:0">(not in the Supply: get them by exchanging)</span></h3><div class="cards supply-grid">${ns.map((n) => card(n, { size: 'small', count: S.supply[n], cls: 'dim', attrs: `data-act="pile" data-n="${esc(n)}"` })).join('')}</div>` : '');
@@ -506,6 +527,7 @@ function renderGame() {
   const LINGER = {
     hag: (l) => `<b>${esc(l.owner)}'s Bog Witch:</b> until their next turn, other players gain a Curse whenever they buy a card.`,
     woods: (l) => `<b>${esc(l.owner)}'s Eerie Forest:</b> until their next turn, other players who buy a card put their hand onto their deck.`,
+    enchant: (l) => `<b>${esc(l.owner)}'s Spellweaver:</b> until their next turn, the first Action each other player plays on their turn just gives +1 Card and +1 Action.`,
     corsair: (l) => `<b>${esc(l.owner)}'s Privateer:</b> until their next turn, other players trash the first Silver or Gold they play each turn.`,
     blockade: (l) => `<b>${esc(l.owner)}'s Harbor Chain (${esc(l.card)}):</b> until their next turn, other players who gain a ${esc(l.card)} on their turn also gain a Curse.`,
   };
@@ -575,7 +597,8 @@ function renderSheet(pr, free) {
   else if (sheet.kind === 'pile') {
     const n = sheet.n, d = info(n), cnt = S.supply && n in S.supply ? S.supply[n] : null;
     const playing = S.state === 'playing';
-    const now = costNow(n), price = d.debt ? `${d.debt} debt` : `$${now}`;
+    const now = costNow(n), price = d.debt ? (d.cost ? `$${now} + ${d.debt} debt` : `${d.debt} debt`) : `$${now}`;
+    const group = d.pile || (d.pileOf && info(d.pileOf).pile);
     let btn;
     if (!playing) btn = '';
     else if (d.kind === 'landmark') btn = '<button disabled>Landmark: affects scoring</button>';
@@ -583,6 +606,7 @@ function renderSheet(pr, free) {
     else if (pr && pr.type === 'supply') btn = pr.allowed.includes(n) ? `<button data-act="choosePile" data-n="${esc(n)}">Choose ${esc(n)}</button>` : '<button disabled>Not allowed</button>';
     else if (!free) btn = '<button disabled>Not your turn</button>';
     else if (cnt === 0) btn = '<button disabled>Pile is empty</button>';
+    else if (group && S.supply && group.find((m) => S.supply[m] > 0) !== n) btn = '<button disabled>Not on top of its pile yet</button>';
     else if (S.buys < 1) btn = '<button disabled>No buys left</button>';
     else if ((S.nonSupply || []).includes(n)) btn = '<button disabled>Not in the Supply</button>';
     else if (S.noBuy && d.kind !== 'event') btn = "<button disabled>Can't buy cards this turn</button>";
@@ -590,6 +614,7 @@ function renderSheet(pr, free) {
     else if (S.coins < S.debt + now) btn = `<button disabled>${S.debt ? `Pay off ${S.debt} debt first` : `Need $${now} (you have $${S.coins})`}</button>`;
     else btn = `<button data-act="buyPile" data-n="${esc(n)}">Buy for ${price}</button>`;
     body = `<div class="row" style="justify-content:center">${card(n, { size: 'big', count: cnt, price: now })}</div>${d.like ? `<p class="muted" style="text-align:center;margin:6px 0 0">Plays like ${esc(d.like)}</p>` : ''}${d.upgrade ? `<p class="muted" style="text-align:center;margin:4px 0 0">Upgrades to ${esc(d.upgrade)}</p>` : ''}
+      ${group ? `<p class="muted" style="text-align:center;margin:6px 0 0">This pile, top first (only the top card can be bought or gained):</p><div class="cards" style="justify-content:center;margin-top:10px;gap:12px">${group.map((m) => card(m, { size: 'mini', count: S.supply && m in S.supply ? S.supply[m] : null, cls: m === n ? 'sel' : '', attrs: `data-act="inspectCard" data-n="${esc(m)}" style="cursor:pointer"` })).join('')}</div>` : ''}
       <div class="actions">${btn}<button class="alt" data-act="closeSheet">${sheet.back ? 'Back' : 'Close'}</button></div>`;
   } else if (sheet.kind === 'deck') {
     narrow = false;
@@ -625,7 +650,7 @@ function renderSheet(pr, free) {
 function rulesHTML() {
   const byCost = (a, b) => info(a).cost - info(b).cost || a.localeCompare(b);
   const inGame = S && S.state !== 'lobby' ? S.kingdom : null;
-  const kingdom = (inGame || STATIC.allKingdom).slice().sort(byCost);
+  const kingdom = (inGame || STATIC.allKingdom).slice().sort(byCost).flatMap((n) => info(n).pile || [n]); // whole split piles
   return `<div class="rules">
   <div class="row between"><h1 style="margin:0">How to play</h1><button class="alt" data-act="closeSheet">Close</button></div>
   <p><b>Goal:</b> have the most victory points (VP) when the game ends. You build your deck as you play: every card you buy goes into your deck and comes back around in later hands.</p>
@@ -660,6 +685,14 @@ function rulesHTML() {
   <li><b>Travellers</b> (Squire, Farmhand and their upgrades): when one is discarded from play, you may exchange it for the next card in its line. Squire → Scavenger → Swordsman → Paladin → Legend; Farmhand → Recruit → Outlaw → Acolyte → Sage.</li>
   <li><b>Tokens:</b> some Events put your tokens on Supply piles (shown on the pile). +1 Card / +1 Action / +1 Buy / +$1 tokens give you that bonus first whenever you play a card from that pile. The −$2 token makes that pile cheaper on your turns, and the Trashing token lets you trash a card from hand when you buy from that pile.</li>
   <li><b>−1 Card token:</b> the next time you draw, you draw one fewer. <b>−$1 token:</b> the next time you get $, you get $1 less. <b>Journey token</b> starts face up; some cards flip it.</li></ul>
+  <h2>Iron Crown rules</h2>
+  <ul><li><b>Debt</b> (red hexagon): some cards and Events cost debt instead of, or as well as, $. When you buy one you take that much debt. While you have debt you can't buy anything; pay it off at $1 per debt with the <b>Pay debt</b> button (buying something pays it off automatically first).</li>
+  <li><b>Split piles:</b> five kingdom piles hold two different cards, 5 of each (Bivouac over Booty, Magistrate over Trading House, Homesteaders over Thriving Town, Trebuchet over Rubble, Pit Fighter over Prize Purse). Only the top card can be bought or gained; the pile shows the top card and the count of the whole pile. Tap a pile to see what's under it.</li>
+  <li><b>Forts:</b> one kingdom pile of 8 different Forts (12 with 3 or more players), cheapest on top. Some Forts score more the more Forts you have.</li>
+  <li><b>VP tokens on piles and Landmarks:</b> Gathering cards (Grange, Sanctum, Great Hunt) collect VP on their own pile, and several Landmarks start with VP on them. Players take those VP as the card says; the amounts show on the pile.</li>
+  <li><b>Landmarks</b> can't be bought. They change scoring or hand out VP during the game; their VP count toward your total live.</li>
+  <li>A split pile counts as one pile for the "3 empty piles" game end: it's empty only when both halves are gone.</li></ul>
+  ${inGame && S.extras && S.extras.length ? `<h2>Events &amp; Landmarks in this game</h2><div class="refgrid">${S.extras.map((n) => card(n, { size: 'ref' })).join('')}</div>` : ''}
   <h2>Game end</h2>
   <p>The game ends after a turn in which <b>the Province pile runs out</b> or <b>any 3 supply piles are empty</b>. Count VP across all your cards. If VP is tied, the player who took fewer turns wins.</p>
   <h2>Tips</h2>
@@ -752,6 +785,7 @@ document.addEventListener('click', (e) => {
       if (!pr && S.currentId === S.you && t.classList.contains('hl')) { t.classList.add('pending'); send({ type: 'buy', name: n }); return; }
       return inspect(n);
     }
+    case 'inspectCard': sheet = { kind: 'pile', n: t.dataset.n, back: sheet && sheet.back }; return render();
     case 'buyPile': sheet = null; send({ type: 'buy', name: t.dataset.n }); return renderGame();
     case 'choosePile': sheet = null; if (pr) send({ type: 'respond', id: pr.id, value: t.dataset.n }); return renderGame();
     case 'rules': sheet = { kind: 'rules' }; return render();

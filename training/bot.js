@@ -52,6 +52,8 @@ class Bot {
     if (c === 'Torn Map') return hand.filter((h) => h === 'Torn Map').length >= 2 ? 400 : -1;
     if (c === 'Atoll') return hand.some((h, i) => h !== 'Atoll' && (isJunk(h) || h === 'Copper')) ? 60 : -1;
     if (c === 'Strategist') return 50;
+    // Iron Crown: Offering and Sanctum must trash a card, so only play them with junk to trash.
+    if (c === 'Offering' || c === 'Sanctum') return hand.some((h) => h !== c && this.trashScore(g, p, h) > 0) ? 150 + cost(c) : -1;
     const a = plusActions(c), d = plusCards(c);
     if (a >= 2) return 300 + cost(c);
     if (a === 1) return 200 + d * 10 + cost(c);
@@ -143,6 +145,9 @@ class Bot {
       const best = idx.filter((i) => !isJunk(arr[i])).sort((a, b) => cost(arr[b]) - cost(arr[a]));
       return take(best, label === 'reveal' ? 1 : pr.max);
     }
+    if (label === 'discard' && /^Amphitheater/.test(msg)) { // only discard an Action you can't play any more
+      return p.actions > 0 && g.phase === 'action' ? [] : take([...idx].sort((a, b) => cost(arr[a]) - cost(arr[b])), 1);
+    }
     if (label === 'set aside' && /^Atoll/.test(msg)) { // bank your weakest card
       return take([...idx].sort((a, b) => this.keepValue(g, p, arr[a]) - this.keepValue(g, p, arr[b])), 1);
     }
@@ -226,6 +231,11 @@ class Bot {
     if (/^Watch Post: trash/.test(m)) return o.reduce((bi, c, i) => (this.trashScore(g, p, c) - this.keepValue(g, p, c) > this.trashScore(g, p, o[bi]) - this.keepValue(g, p, o[bi]) ? i : bi), 0);
     if (/^Watch Post: discard/.test(m)) return o.reduce((bi, c, i) => (this.keepValue(g, p, c) < this.keepValue(g, p, o[bi]) ? i : bi), 0);
     if (/^Reef Hamlet/.test(m)) return p.nativeMat.length >= 2 ? 1 : 0;
+    // Iron Crown
+    if (/^Great Hunt/.test(m)) return (g.pileVP['Great Hunt'] || 0) >= 3 ? 1 : 0;
+    if (/^High Pass/.test(m)) { const hi = Number((/high bid is (\d+)/.exec(m) || [0, 0])[1]); return hi + 1 <= 5 ? 1 : 0; } // +8 VP is worth a few debt
+    if (/^Little Fort: trash what/.test(m)) return 1; // trash a cheaper Fort from your hand rather than Little Fort
+    if (/^Record Room/.test(m)) return o.reduce((bi, c, i) => (this.keepValue(g, p, c) > this.keepValue(g, p, o[bi]) ? i : bi), 0);
     return 0;
   }
 }

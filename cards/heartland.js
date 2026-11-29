@@ -153,7 +153,7 @@ module.exports = {
         if (!rev.length) return;
         const tr = rev.filter((c) => isType(c, 'treasure') && c !== 'Copper').sort((a, b) => CARDS[a].cost - CARDS[b].cost);
         let msg = `${o.name} reveals ${rev.join(', ')}`;
-        if (tr.length) { rev.splice(rev.indexOf(tr[0]), 1); g.trash.push(tr[0]); msg += ` and trashes ${tr[0]}`; }
+        if (tr.length) { rev.splice(rev.indexOf(tr[0]), 1); g.trashCards(o, [tr[0]]); msg += ` and trashes ${tr[0]}`; }
         o.discard.push(...rev);
         g.log(msg + '.');
       });
