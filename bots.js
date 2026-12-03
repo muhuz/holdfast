@@ -12,13 +12,15 @@
 //   - If the kingdom wasn't trained yet, the best bot also trains the real winner in the background while
 //     you play (a --quick run of training/train.js, warm-started from its prediction, usually 10-30 s) and
 //     switches to it as soon as it's ready. The result is added to the library too. BOT_TRAIN=0 turns this off.
+//     Only one game on the server trains at a time (it uses all but one CPU core); if another game's run is
+//     going, the best bot simply keeps its instant prediction.
 // Bots then play with the same heuristics as in training, one move at a time with a short pause, so humans
 // can follow along. Each bot's strategy is revealed on the game-over screen.
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const path = require('path');
-const { CARDS, SETS } = require('./game');
+const { CARDS, SETS, gameCtx } = require('./game');
 const { Bot, nextAction, stateSig, BIG_MONEY, INF } = require('./training/bot');
 const infer = require('./training/infer');
 const { describe } = require('./training/report');
@@ -28,7 +30,7 @@ const TRAIN = process.env.BOT_TRAIN !== '0';
 // Same settings as batch.js --quick; override with BOT_TRAIN_ARGS (e.g. "--pool 20 --pairs 6") on slow machines.
 const QUICK = process.env.BOT_TRAIN_ARGS ? process.env.BOT_TRAIN_ARGS.split(/\s+/).filter(Boolean)
   : ['--pool', '40', '--pairs', '12', '--generations', '40', '--minGens', '10', '--checkPairs', '200'];
-let training = null; // the background training run for the current game, if any
+let training = null; // the server's one background training run, if any: { child, game, gen }
 const LIB = path.join(__dirname, 'training', 'library.jsonl');
 const GBM = path.join(__dirname, 'training', 'gbm_model.json');
 const costOf = (c) => CARDS[c].cost + (CARDS[c].debt || 0);
@@ -120,9 +122,21 @@ async function assignStrategies(game) {
   if (best.pendingTraining) { trainInBackground(game, best, best.pendingTraining); delete best.pendingTraining; }
 }
 
+function stopTraining() {
+  if (!training) return;
+  training.stopped = true;
+  try { training.child.kill(); } catch {}
+  training = null;
+}
 // Train this game's kingdom in a separate process (so the game stays responsive) and hand the winner to bot p.
 function trainInBackground(game, p, warm) {
-  if (training) { try { training.child.kill(); } catch {} training = null; }
+  if (game.disposed) return;
+  // A run whose game has moved on (a new game in the same room, an abort, a deleted room) is no use to anyone.
+  if (training && (training.game === game || training.game.disposed || training.game.gen !== training.gen)) stopTraining();
+  if (training) {
+    game.log('🤖 Another table on this server is training its bots right now, so the best bot keeps its predicted strategy.');
+    return;
+  }
   const out = path.join(os.tmpdir(), `holdfast-live-${process.pid}-${Date.now()}.json`);
   const gen = game.gen, started = Date.now();
   const args = [path.join(__dirname, 'training', 'train.js'), '--quiet', ...QUICK,
@@ -130,23 +144,24 @@ function trainInBackground(game, p, warm) {
     '--platColony', game.supply.Colony !== undefined ? 'always' : 'never', '--warm', JSON.stringify(warm), '--out', out,
     '--workers', String(Math.max(1, os.cpus().length - 1))]; // leave a core for the game server
   const child = spawn(process.execPath, args, { stdio: 'ignore' });
-  const run = training = { child, gen };
+  const run = training = { child, game, gen };
   const who = game.players.filter((q) => q.bot).length > 1 ? 'The best bot' : p.name;
   game.log(`🤖 ${who} is studying this kingdom in the background and will switch strategies when it's done.`);
-  child.on('exit', (code) => {
+  child.on('exit', (code) => gameCtx.run(game, () => {
     if (training === run) training = null;
     let result = null;
     try { result = JSON.parse(fs.readFileSync(out, 'utf8')); fs.unlinkSync(out); } catch {}
+    if (run.stopped) return; // we stopped it on purpose
     if (!result || code !== 0) { console.error(`bots: background training failed (exit ${code})`); return; }
     cache.key = null; // the library has a new kingdom: refit next time
-    if (game.gen !== gen || game.state !== 'playing' || !game.players.includes(p)) return; // that game is over
+    if (game.disposed || game.gen !== gen || game.state !== 'playing' || !game.players.includes(p)) return; // that game is over
     const secs = Math.round((Date.now() - started) / 1000);
     p.policy.g = result.champion.genome;
     const d = describe(result.champion.genome);
     p.botStrategy = `${d.menu}. ${d.victory}. (trained during this game: ${result.gamesPlayed.toLocaleString()} games in ${secs} s, ` +
       `${Math.round(result.champion.winRateVsBigMoney * 100)}% vs Big Money; switched on turn ${p.turns}. Opening strategy: ${p.botStrategy.replace(/\. \(.*\)$/, '')})`;
     game.log(`🤖 ${who} finished studying the kingdom (${secs} s) and switches to its trained strategy.`);
-  });
+  }));
 }
 
 // Drive bot seats: whenever it's a bot's turn and nothing is waiting on a human, make its next move.
@@ -167,7 +182,7 @@ function attachBots(game) {
   const step = async () => {
     timer = null;
     const p = game.cur;
-    if (game.state !== 'playing' || !p || !p.bot || !p.policy || game.busy || game.paused || game.ready) return;
+    if (game.disposed || game.state !== 'playing' || !p || !p.bot || !p.policy || game.busy || game.paused || game.ready) return;
     let a = nextAction(game, p);
     const s = stateSig(game, p);
     stuck = s === lastSig ? stuck + 1 : 0;
@@ -183,6 +198,12 @@ function attachBots(game) {
   };
   const a_delay = (g) => (g.phase === 'buy' && g.cur.turn && g.cur.turn.bought ? DELAY / 2 : DELAY);
   game.listeners.add(schedule);
+  // The room is being deleted: stop moving its bots and stop its training run, if it has the server's one.
+  return () => {
+    clearTimeout(timer); timer = null;
+    game.listeners.delete(schedule);
+    if (training && training.game === game) stopTraining();
+  };
 }
 
 module.exports = { attachBots, assignStrategies, explore };

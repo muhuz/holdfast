@@ -63,7 +63,7 @@ function attachClock(game) {
   function expire(p) {
     if (p.timeOutKey !== c.key) { p.timeOutKey = c.key; game.log(`⏰ ${p.name} is out of time${p === game.cur ? ' — their turn ends' : ''}.`); }
     setImmediate(async () => {
-      if (game.state !== 'playing' || game.paused) return;
+      if (game.disposed || game.state !== 'playing' || game.paused) return;
       if (p.prompt) { const pr = p.prompt; game.respond(p, pr.id, game.fallbackAnswer(p, pr)); }
       else if (p === game.cur && !game.busy) await game.act(p, { type: 'endTurn' });
       update();
@@ -72,7 +72,9 @@ function attachClock(game) {
 
   game.clockCharge = () => { if (game.state === 'playing' && !game.paused) charge(Date.now()); };
   game.listeners.add(update);
-  return { update };
+  // The room is being deleted: no more wake-ups.
+  const dispose = () => { clearTimeout(timer); timer = null; game.listeners.delete(update); };
+  return { update, dispose };
 }
 
 const fmt = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

@@ -22,7 +22,9 @@ On this computer:          http://localhost:3000
 Friends on your network:   http://192.168.1.23:3000
 ```
 
-The host opens the first address. Friends open the second one in their browsers.
+The host opens the first address and clicks **Create a game**. Each game gets its own link, like `http://192.168.1.23:3000/g/KQZP`, shown in the lobby with a **Copy link** button. Send it to your friends; anyone with it can join and pass it on. Several games can run on one server at the same time. A friend who opens the plain address instead can type the 4-letter code under **Join with a code**.
+
+Games live in the server's memory: stopping the server ends them. A game that nobody is connected to is deleted after 30 minutes, and any game is deleted after 6 hours without activity.
 
 To use a different port, run `PORT=4000 node server.js` (Mac/Linux) or `set PORT=4000 && node server.js` (Windows).
 
@@ -36,7 +38,7 @@ On a Mac, double-click **`share.command`** instead of `start.command`. If macOS 
 >>> SHARE THIS LINK:  https://something-random.trycloudflare.com
 ```
 
-Send that link to your friends. You can open it too. The link changes each time you start it and stops working when you close the window. Anyone with the link can join the lobby, so share it only with people you're playing with.
+Open that link and click **Create a game**, then send your friends the game's own link from the lobby (it ends in `/g/` and a 4-letter code). The tunnel address changes each time you start it and stops working when you close the window. Anyone with a game's link can join its lobby, so share it only with people you're playing with.
 
 ## Expansions
 
@@ -318,14 +320,14 @@ Bots move one step at a time with a short pause (`BOT_DELAY=650` ms by default; 
 
 ## How to play
 
-- The first person to join is the **host**. The host picks the 10 kingdom cards (or clicks Randomize) and starts the game.
+- Whoever creates the game is the **host**. The host picks the 10 kingdom cards (or clicks Randomize) and starts the game.
 - Everyone starts with 7 Copper and 3 Estates. On your turn:
   1. **Action phase:** click Action cards in your hand to play them. You start with 1 Action.
   2. **Buy phase:** play your treasures (**Play all treasures**), then click a highlighted card in the supply to buy it. You start with 1 Buy.
   3. Click **End turn**. Your hand and played cards are discarded, and you draw 5 new cards.
 - When a card asks you to choose, a blue bar appears at the top. Select cards in your hand (or a pile in the supply), then confirm.
 - **The game ends** when the Province pile is empty or any 3 supply piles are empty. The player with the most VP wins. If VP is tied, the player who took fewer turns wins.
-- If you close or refresh your tab, just open the address again to rejoin with your hand intact.
+- If you close or refresh your tab, just open the game's link again to rejoin with your hand intact.
 - The host can **Abort** a game at any time to send everyone back to the lobby.
 - **My deck:** click **📚 My deck** (or press D) to see every card you own and where it is. The draw pile shows counts only; its order stays hidden.
 - **Rules:** click **Rules** (in the lobby or during a game) for a full how-to-play guide and a reference for every card.

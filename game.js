@@ -2,6 +2,7 @@
 // Holdfast — deck-building game engine (Dominion-style rules).
 // Card definitions live in cards/; this file runs turns, prompts, scoring and expansion mechanics.
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const { CARDS, isType, SETS, isKingdom, isExtra, byCost, normSets } = require('./cards');
 
 function shuffle(a) {
@@ -30,6 +31,17 @@ const CARD_INFO = Object.fromEntries(Object.entries(CARDS).map(([n, d]) => [n, {
   upgrade: d.upgrade || null, nonSupply: !!d.nonSupply, pile: d.pile || null, pileOf: d.pileOf || null,
 }]));
 const CURSE_TYPES = [...CARDS.Curse.types];
+const CURSE_TREASURE_TYPES = [...CURSE_TYPES, 'treasure'];
+
+// With Quack in the game, Curses are also Treasures worth $1. CARDS is shared by every game in the process, but the
+// server runs several games (rooms) side by side, so Curse's types and coin are looked up from the game whose code
+// is running: server.js runs each room inside gameCtx.run(game, ...), and Node carries that through awaits, timers
+// and callbacks. Outside any room (training workers, simulations) the last game started decides, as before.
+const gameCtx = new AsyncLocalStorage();
+let curseTreasureDefault = false;
+const curseTreasureNow = () => { const g = gameCtx.getStore(); return g ? !!g.curseTreasure : curseTreasureDefault; };
+Object.defineProperty(CARDS.Curse, 'types', { get: () => (curseTreasureNow() ? CURSE_TREASURE_TYPES : CURSE_TYPES), enumerable: true, configurable: true });
+Object.defineProperty(CARDS.Curse, 'coin', { get: () => (curseTreasureNow() ? 1 : 0), enumerable: true, configurable: true });
 const TOKEN_NAMES = { card: '+1 Card', action: '+1 Action', buy: '+1 Buy', coin: '+$1', cost: '−$2 cost', trash: 'Trashing' };
 
 const setOf = (n) => CARDS[n].set;
@@ -201,9 +213,19 @@ class Game {
   emptyPiles() { return this.supplyPiles().filter((h) => this.pileEmpty(h)).length; }
 
   changed() {
-    if (this.training || this._pending) return;
+    if (this.training || this._pending || this.disposed) return;
     this._pending = true;
-    setImmediate(() => { this._pending = false; for (const f of this.listeners) f(); });
+    setImmediate(() => gameCtx.run(this, () => { this._pending = false; for (const f of this.listeners) f(); }));
+  }
+
+  // The server deleted this game's room: stop every timer and async chain for good. bots.js and clock.js clear
+  // their own timers through the dispose functions they return; stale awaits see the new gen and stop.
+  dispose() {
+    this.disposed = true;
+    this.gen = (this.gen || 0) + 1;
+    if (this.ready && this.ready.timer) clearTimeout(this.ready.timer);
+    this.listeners.clear();
+    this.resolvers.clear();
   }
 
   log(m) {
@@ -667,8 +689,7 @@ class Game {
     if (usePC) { this.supply.Platinum = 12; this.supply.Colony = vc; }
     // With Quack (Charlatan) in the game, Curses are also Treasures worth $1.
     this.curseTreasure = this.kingdom.includes('Quack');
-    CARDS.Curse.types = this.curseTreasure ? [...CURSE_TYPES, 'treasure'] : [...CURSE_TYPES];
-    CARDS.Curse.coin = this.curseTreasure ? 1 : 0;
+    curseTreasureDefault = this.curseTreasure; // see gameCtx above
     for (const k of this.kingdom) {
       const d = CARDS[k];
       if (d.pile) { // Iron Crown split piles and the Forts pile: several cards under one head, top first
@@ -1187,4 +1208,4 @@ class Game {
   }
 }
 
-module.exports = { Game, CARDS, CARD_INFO, KINGDOM, EXTRAS, SETS, isType, normSets };
+module.exports = { Game, CARDS, CARD_INFO, KINGDOM, EXTRAS, SETS, isType, normSets, gameCtx };

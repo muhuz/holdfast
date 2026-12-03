@@ -214,7 +214,14 @@
 const app = document.getElementById('app');
 const phone = window.matchMedia('(max-width: 720px)');
 let STATIC = null, S = null, es = null, err = '';
-let token = localStorage.getItem('holdfast_token');
+// Each game has its own address, /g/KQZP. On / there is no game yet: the home screen creates or joins one.
+const ROOM = ((location.pathname.match(/^\/g\/([^/]+)\/?$/) || [])[1] || '').toUpperCase() || null;
+const API = ROOM ? '/api/g/' + encodeURIComponent(ROOM) : null;
+const TOKEN_KEY = 'holdfast_token_' + ROOM; // one seat per game, so two games in two tabs both work
+let token = ROOM ? localStorage.getItem(TOKEN_KEY) : null;
+let gone = false; // this game has ended (the server deleted it, or the link is wrong)
+let roomInfo = null; // { exists, state, players } for the join screen
+localStorage.removeItem('holdfast_token'); // from before games had their own links
 let sel = [], selFor = null, sheet = null;
 let screen = null, cache = {};
 let logLines = [], logTotal = 0, logShown = 0;
@@ -233,18 +240,18 @@ function connect() {
   // arrives within a few seconds we switch to long-polling, which works everywhere.
   if (usePoll) return startPolling();
   let gotAny = false;
-  es = new EventSource('/api/events?token=' + encodeURIComponent(token));
+  es = new EventSource(API + '/events?token=' + encodeURIComponent(token));
   const fallback = setTimeout(() => { if (!gotAny && es) { console.warn('No live updates over SSE; switching to polling.'); es.close(); es = null; usePoll = true; startPolling(); } }, 4000);
   es.addEventListener('static', (e) => { gotAny = true; clearTimeout(fallback); onServer('static', JSON.parse(e.data)); });
   es.onmessage = (e) => { gotAny = true; onServer('message', JSON.parse(e.data)); };
-  es.addEventListener('invalid', () => onServer('invalid'));
+  es.addEventListener('invalid', (e) => { let d = {}; try { d = JSON.parse(e.data); } catch {} onServer('invalid', d); });
 }
 let usePoll = false, pollId = null;
 async function startPolling() {
   const myToken = token, id = pollId = Math.random().toString(36).slice(2) + Date.now().toString(36);
   while (token === myToken && pollId === id) {
     try {
-      const r = await fetch(`/api/poll?token=${encodeURIComponent(myToken)}&cid=${id}`, { cache: 'no-store' });
+      const r = await fetch(`${API}/poll?token=${encodeURIComponent(myToken)}&cid=${id}`, { cache: 'no-store' });
       const msgs = await r.json();
       for (const m of msgs) onServer(m.e, m.d);
     } catch { await new Promise((ok) => setTimeout(ok, 1500)); }
@@ -252,7 +259,11 @@ async function startPolling() {
 }
 function onServer(event, data) {
   if (event === 'static') { STATIC = data; return; }
-  if (event === 'invalid') { if (es) es.close(); es = null; pollId = null; token = null; localStorage.removeItem('holdfast_token'); S = null; render(); return; }
+  if (event === 'invalid') { // we left or were removed (back to the join screen), or the whole game is gone
+    if (es) es.close(); es = null; pollId = null; token = null; localStorage.removeItem(TOKEN_KEY); S = null; sheet = null;
+    if (data && data.gone) gone = true;
+    render(); return;
+  }
   if (event !== 'message') return;
   const m = data;
   if (m.reset) { logLines = []; logTotal = 0; logShown = 0; if (cache.logEl) cache.logEl.innerHTML = ''; }
@@ -260,15 +271,41 @@ function onServer(event, data) {
   if (m.v) { S = m.v; S._recv = performance.now(); }
   if (S) schedule();
 }
+// POST JSON; network failures and non-JSON answers come back as { error }.
+async function post(url, body) {
+  try {
+    const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({ error: `The server answered ${r.status}.` }));
+    return { ...d, status: r.status };
+  } catch { return { error: "Couldn't reach the server. Check your connection and try again.", status: 0 }; }
+}
 async function join() {
   const name = (document.getElementById('name') || {}).value || '';
   localStorage.setItem('holdfast_name', name);
-  const r = await fetch('/api/join', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name, token }) }).then((r) => r.json());
+  const r = await post(API + '/join', { name, token });
+  if (r.status === 404) { gone = true; render(); return; }
   if (r.error) { err = r.error; render(); return; }
-  err = ''; token = r.token; localStorage.setItem('holdfast_token', token); connect();
+  err = ''; token = r.token; localStorage.setItem(TOKEN_KEY, token); connect();
+}
+// Home screen: create a new game (you join it as host) and go to its address.
+async function createGame() {
+  const name = ((document.getElementById('name') || {}).value || '').trim();
+  localStorage.setItem('holdfast_name', name);
+  if (!name) { err = 'Enter your name first.'; return render(); }
+  const r = await post('/api/rooms', { name });
+  if (r.error) { err = r.error; return render(); }
+  localStorage.setItem('holdfast_token_' + r.code, r.token);
+  location.assign('/g/' + r.code);
+}
+// Home screen: go to a game by its code (or a pasted invite link).
+function joinCode() {
+  const v = ((document.getElementById('code') || {}).value || '').trim();
+  const m = v.match(/(?:\/g\/)?([A-Za-z]{4})\/?$/);
+  if (!m) { err = 'A game code is 4 letters, like KQZP.'; return render(); }
+  location.assign('/g/' + m[1].toUpperCase());
 }
 function send(a) {
-  fetch('/api/action', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token, ...a }), keepalive: true });
+  fetch(API + '/action', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token, ...a }), keepalive: true });
 }
 
 // Coalesce bursts of updates into one paint.
@@ -303,50 +340,100 @@ function card(n, { cls = '', attrs = '', count = null, size = '', price = null, 
 }
 
 function render() {
+  if (!ROOM) return renderHome();
+  if (gone) return renderGone();
   if (!S || !STATIC) return renderJoin();
   if (S.state === 'lobby') return renderLobby();
   renderGame();
 }
 
-// ---------- join ----------
-function renderJoin() {
+// ---------- home (/): create a game or join one by code ----------
+function renderHome() {
   document.title = 'Holdfast';
-  screen = 'join'; cache = {};
+  screen = 'home'; cache = {};
   app.innerHTML = `<div class="center"><div class="panel">
-    <h1>Holdfast</h1><p class="muted">A deck-building card game for 2–6 players on your local network.</p>
+    <h1>Holdfast</h1><p class="muted">A deck-building card game for 2–6 players. Create a game, then send your friends its link.</p>
+    <h3 style="margin-top:14px">Create a game</h3>
     <div class="row"><input id="name" placeholder="Your name" maxlength="20" autocomplete="nickname" value="${esc(localStorage.getItem('holdfast_name') || '')}">
-    <button data-act="join">Join table</button></div>${err ? `<div class="err">${esc(err)}</div>` : ''}</div></div>`;
+    <button data-act="createGame">Create a game</button></div>
+    <h3 style="margin-top:18px">Join with a code</h3>
+    <div class="row"><input id="code" placeholder="KQZP" maxlength="80" autocapitalize="characters" autocomplete="off" spellcheck="false" style="width:9em;text-transform:uppercase;letter-spacing:.15em">
+    <button class="alt" data-act="joinCode">Join</button></div>
+    ${err ? `<div class="err">${esc(err)}</div>` : ''}</div></div>`;
+  const i = document.getElementById('name'), c = document.getElementById('code');
+  if (!phone.matches) i.focus();
+  i.onkeydown = (e) => { if (e.key === 'Enter') createGame(); };
+  c.onkeydown = (e) => { if (e.key === 'Enter') joinCode(); };
+}
+
+// ---------- the game is gone (deleted after everyone left, the server restarted, or a wrong code) ----------
+function renderGone() {
+  document.title = 'Holdfast';
+  screen = 'gone'; cache = {};
+  app.innerHTML = `<div class="center"><div class="panel">
+    <h1>Holdfast</h1><p>This game has ended. Create a new one.</p>
+    <p class="muted" style="font-size:12px">Games end when everyone has left for a while, or when the server restarts.</p>
+    <div class="row"><button data-act="home">Create a new game</button></div></div></div>`;
+}
+
+// ---------- join a game by its link ----------
+function renderJoin() {
+  document.title = `Holdfast — ${ROOM}`;
+  screen = 'join'; cache = {};
+  const ri = roomInfo && roomInfo.exists ? roomInfo : null;
+  const status = !ri ? '' : ri.state === 'lobby' ? `${ri.players}/6 players at the table.` : 'A game is in progress here. You can join when it finishes.';
+  app.innerHTML = `<div class="center"><div class="panel">
+    <h1>Holdfast</h1><p class="muted">You're joining game <b style="color:var(--ink);letter-spacing:.1em">${esc(ROOM)}</b>. ${status}</p>
+    <div class="row"><input id="name" placeholder="Your name" maxlength="20" autocomplete="nickname" value="${esc(localStorage.getItem('holdfast_name') || '')}">
+    <button data-act="join">Join table</button></div>${err ? `<div class="err">${esc(err)}</div>` : ''}
+    <p class="muted" style="font-size:12px;margin:14px 0 0"><a href="/" style="color:var(--muted)">Or create your own game</a></p></div></div>`;
   const i = document.getElementById('name');
   if (!phone.matches) i.focus();
   i.onkeydown = (e) => { if (e.key === 'Enter') join(); };
 }
+async function checkRoom() {
+  try { roomInfo = await fetch('/api/rooms/' + encodeURIComponent(ROOM), { cache: 'no-store' }).then((r) => r.json()); } catch { roomInfo = null; }
+  if (roomInfo && roomInfo.exists === false) gone = true;
+}
 
 // ---------- invite link ----------
+const isLocalHost = () => /^(localhost|127\.|\[::1\])/.test(location.hostname);
+// Played over a home network (the server runs on someone's computer) rather than on a public site.
+const onLan = () => isLocalHost() || /\.local$/.test(location.hostname) || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 function inviteUrl() {
-  const here = location.origin;
-  const isLocal = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  const where = '/g/' + ROOM;
   // On the host's own computer, show the network address friends need; otherwise this page's address already works.
-  return isLocal && STATIC.lanUrls && STATIC.lanUrls.length ? STATIC.lanUrls[0] : here;
+  return isLocalHost() && STATIC.lanUrls && STATIC.lanUrls.length ? STATIC.lanUrls[0] + where : location.origin + where;
 }
 function inviteHTML() {
   const url = inviteUrl();
-  const others = (STATIC.lanUrls || []).filter((u) => u !== url);
-  return `<div class="invite"><div class="muted" style="margin-bottom:4px">Invite friends on your Wi-Fi: send them this link</div>
+  const others = isLocalHost() ? (STATIC.lanUrls || []).map((u) => u + '/g/' + ROOM).filter((u) => u !== url) : [];
+  return `<div class="invite"><div class="muted" style="margin-bottom:4px">${onLan() ? 'Invite friends on your Wi-Fi' : 'Invite friends'}: send them this link. Anyone with it can join, and pass it on.</div>
     <div class="row"><input id="inviteUrl" readonly value="${esc(url)}" style="flex:1;min-width:220px;font-size:16px" data-act="selectInvite">
-    <button data-act="copyInvite">Copy link</button><span id="copied" class="muted"></span></div>
+    <button data-act="copyInvite">Copy link</button>${navigator.share ? '<button class="alt" data-act="shareLink">Share…</button>' : ''}<span id="copied" class="muted"></span></div>
     ${others.length ? `<div class="muted" style="font-size:12px;margin-top:4px">If that doesn't work (some Android phones can't open .local links), use: ${others.map(esc).join(' · ')}</div>` : ''}
-    ${/trycloudflare\.com/.test(location.hostname) ? '' : '<div class="muted" style="font-size:12px;margin-top:4px">Only works for people on the same network as the host. For friends elsewhere, start the game with share.command instead.</div>'}</div>`;
+    ${onLan() ? '<div class="muted" style="font-size:12px;margin-top:4px">Only works for people on the same network as the host. For friends elsewhere, start the game with share.command instead.</div>' : ''}</div>`;
+}
+async function copyText(text, input) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    if (!input) return false;
+    input.select(); input.setSelectionRange(0, 999);
+    try { return document.execCommand('copy'); } catch (e2) { return false; }
+  }
 }
 async function copyInvite() {
   const input = document.getElementById('inviteUrl');
-  let ok = false;
-  try { await navigator.clipboard.writeText(input.value); ok = true; } catch (e) {
-    input.select(); input.setSelectionRange(0, 999);
-    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
-  }
+  const ok = await copyText(input.value, input);
   const c = document.getElementById('copied');
   if (c) c.textContent = ok ? 'Copied!' : 'Select the link and copy it';
   if (navigator.share && phone.matches && !ok) navigator.share({ title: 'Join my Holdfast game', url: input.value }).catch(() => {});
+}
+// "Share link" (lobby and in game): the phone's share sheet where there is one, otherwise copy to the clipboard.
+async function shareLink(btn) {
+  const url = inviteUrl();
+  if (navigator.share) { try { await navigator.share({ title: 'Join my Holdfast game', url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const ok = await copyText(url);
+  if (btn) { const old = btn.textContent; btn.textContent = ok ? 'Link copied!' : url; setTimeout(() => { btn.textContent = old; }, 2500); }
 }
 
 // ---------- turn timer (clock.js on the server) ----------
@@ -408,7 +495,7 @@ function renderLobby() {
   useScreen('lobby', '<div class="center"><div id="lobbyTop" class="panel zone"></div><div id="lobbyK" class="panel"></div></div><div id="sheet"></div>');
   const host = S.hostId === S.you;
   const ks = new Set(S.kingdom);
-  set('lobbyTop', `<h1>Holdfast</h1><h3>Players (${S.players.length}/6)</h3>
+  set('lobbyTop', `<h1>Holdfast <span class="muted" style="font-size:15px;font-family:system-ui,sans-serif;letter-spacing:.08em">· game ${esc(ROOM)}</span></h1><h3>Players (${S.players.length}/6)</h3>
     ${S.players.map((p) => `<div><span class="dot ${p.connected ? '' : 'off'}"></span>${botTag(p)}${esc(p.name)}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ''}${p.id === S.you ? ' <span class="muted">(you)</span>' : ''}${p.bot ? ` <span class="muted">— bot</span>` : ''}${host && p.id !== S.you && !p.bot ? ` <button class="alt mini" data-act="makeHost" data-id="${p.id}" title="Make ${esc(p.name)} the host">👑</button>` : ''}${host && p.id !== S.you ? ` <button class="alt mini" data-act="kick" data-id="${p.id}" data-name="${esc(p.name)}" title="Remove ${esc(p.name)}">✕</button>` : ''}</div>`).join('')}
     ${host && S.players.length < 6 ? `<div class="row" style="margin-top:6px"><button class="alt" data-act="addBot">🤖 Add bot</button><span class="muted" style="font-size:12px">One bot, picked secretly at random, plays the best strategy the library knows for this kingdom; the others explore. Revealed when the game ends.</span></div>` : ''}
     ${inviteHTML()}
@@ -473,7 +560,7 @@ function renderGame() {
     : 'The host paused the game. Everything is frozen until they resume.</div>'}</div></div>` : '');
   set('top', `<div><span class="brand">Holdfast</span>${S.ready ? readyBar() : myTurn ? '<b style="color:var(--accent)">Your turn</b>' : `${esc(cur)}'s turn`} <span class="muted" ${S.ready ? 'hidden' : ''}>· ${S.phase}${S.noBuy ? ' · extra turn: no buying cards' : ''}</span>${(() => { const w = S.clock && S.players.find((q) => q.id === S.clock.who); return w ? clockSpan(w) : ''; })()}</div>
     <div class="stats"><span><span class="lbl">Actions </span><b>${S.actions}</b>${phone.matches ? ' act' : ''}</span><span><span class="lbl">Buys </span><b>${S.buys}</b>${phone.matches ? ' buy' : ''}</span><span><span class="lbl">Coins </span><b>$${S.coins}</b></span>${S.debt ? `<span style="border-color:#8a3329"><span class="lbl">Debt </span><b style="color:#ff9a8a">${S.debt}</b>${phone.matches ? ' debt' : ''}</span>` : ''}
-    ${!phone.matches ? '<button class="alt" data-act="rules" style="margin-left:8px;padding:4px 10px">Rules</button>' : ''}
+    ${!phone.matches ? '<button class="alt" data-act="rules" style="margin-left:8px;padding:4px 10px">Rules</button><button class="alt" data-act="shareLink" style="margin-left:4px;padding:4px 10px" title="Send this game\'s link to someone (they can join once this game ends)">🔗 Share link</button>' : ''}
     ${S.hostId === S.you && S.state === 'playing' ? `<button class="${S.paused ? '' : 'alt'}" data-act="pause" data-on="${S.paused ? '' : '1'}" style="margin-left:4px;padding:4px 10px">${S.paused ? '▶ Resume' : '⏸ Pause'}</button>` : ''}
     ${S.hostId === S.you && S.state === 'playing' && !phone.matches ? '<button class="alt" data-act="abort" style="margin-left:4px;padding:4px 10px">Abort</button>' : ''}</div>`);
 
@@ -496,7 +583,7 @@ function renderGame() {
 
   // phone-only: player chips + last log line
   set('chips', S.players.map((p) => `<span class="chip ${p.id === S.currentId ? 'cur' : ''}">${p.connected ? '' : '⚠️ '}${botTag(p)}${esc(p.name)} · ${p.vp} VP${p.debt ? ` · ${p.debt} debt` : ''}${p.waiting ? ' · …' : ''}${clockSpan(p)}</span>`).join('') +
-    `<span class="chip btn" data-act="sheetLog">📜 Log</span><span class="chip btn" data-act="sheetDeck">My deck</span><span class="chip btn" data-act="rules">Rules</span><span class="chip btn" data-act="sheetPlayers">Details</span>${S.hostId === S.you ? '<span class="chip btn" data-act="abort">Abort</span>' : ''}`);
+    `<span class="chip btn" data-act="sheetLog">📜 Log</span><span class="chip btn" data-act="sheetDeck">My deck</span><span class="chip btn" data-act="rules">Rules</span><span class="chip btn" data-act="shareLink">🔗 Share link</span><span class="chip btn" data-act="sheetPlayers">Details</span>${S.hostId === S.you ? '<span class="chip btn" data-act="abort">Abort</span>' : ''}`);
   set('ticker', (logLines.slice(-3).map(logRow).join('') || '<div class="muted">Game log</div>') + '<button class="alt fullbtn" data-act="sheetLog">⤢ Full log</button>');
 
   // supply
@@ -747,6 +834,10 @@ document.addEventListener('click', (e) => {
   switch (a) {
     case 'noop': return;
     case 'join': return join();
+    case 'createGame': return createGame();
+    case 'joinCode': return joinCode();
+    case 'home': return location.assign('/');
+    case 'shareLink': return shareLink(t);
     case 'copyInvite': return copyInvite();
     case 'selectInvite': t.select(); return;
     case 'leave': return send({ type: 'leave' });
@@ -827,7 +918,7 @@ document.addEventListener('click', (e) => {
     case 'saveLog': { // the server sends the whole log as a .txt download
       e.preventDefault();
       const a = document.createElement('a');
-      a.href = '/api/log?token=' + encodeURIComponent(token); a.download = '';
+      a.href = API + '/log?token=' + encodeURIComponent(token); a.download = '';
       document.body.appendChild(a); a.click(); a.remove();
       return;
     }
@@ -863,7 +954,10 @@ document.addEventListener('keydown', (e) => {
 // Re-layout when rotating a phone or resizing across the breakpoint.
 phone.addEventListener('change', () => { if (screen === 'game') { screen = null; render(); } });
 
-if (token) connect(); else render();
+// Start: home screen on /; in a game, reconnect with this game's seat if we have one, else show its join screen.
+if (!ROOM) render();
+else if (token) connect();
+else checkRoom().then(render);
 </script>
 </body>
 </html>
